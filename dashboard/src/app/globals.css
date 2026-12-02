@@ -118,7 +118,16 @@ kbd,
   font-family: var(--font-mono);
 }
 
-/* Faint dot grid used on the auth brand panel. */
+/* Fine line grid behind the sign-in card. */
+.auth-grid {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 44px 44px;
+  opacity: 0.55;
+}
+
+/* Faint dot grid used for empty states. */
 .dot-grid {
   background-image: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
   background-size: 22px 22px;
