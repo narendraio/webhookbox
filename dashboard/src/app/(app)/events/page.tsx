@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Event History" };
 export default function Page() {
   return (
     <>
-      <PageHeader title="Event History" description="Search, filter and inspect every captured request." />
+      <PageHeader eyebrow="Inspect" title="Event History" description="Search, filter and inspect every captured request." />
       <PendingSection phase={3} />
     </>
   );

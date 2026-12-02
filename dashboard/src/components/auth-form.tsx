@@ -1,6 +1,7 @@
 "use client";
 
-import { Alert, Button, Card, FieldError, Form, Input, Label, TextField } from "@heroui/react";
+import { Alert, Button, FieldError, Form, Input, Label, TextField } from "@heroui/react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -36,69 +37,52 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   return (
-    <Card className="p-6">
-      <Card.Header>
-        <Card.Title className="text-xl">{isLogin ? "Sign in" : "Create your account"}</Card.Title>
-        <Card.Description>
-          {isLogin ? "Welcome back. Sign in to inspect your webhooks." : "Start capturing webhooks in seconds."}
-        </Card.Description>
-      </Card.Header>
-      <Card.Content>
-        <Form className="flex flex-col gap-4" onSubmit={onSubmit}>
-          {error && (
-            <Alert status="danger">
-              <Alert.Content>
-                <Alert.Description>{error}</Alert.Description>
-              </Alert.Content>
-            </Alert>
-          )}
-          {!isLogin && (
-            <TextField name="name" maxLength={100}>
-              <Label>Name</Label>
-              <Input placeholder="Ada Lovelace" autoComplete="name" />
-            </TextField>
-          )}
-          <TextField name="email" type="email" isRequired maxLength={254}>
-            <Label>Email</Label>
-            <Input placeholder="you@example.com" autoComplete="email" />
-            <FieldError />
-          </TextField>
-          <TextField
-            name="password"
-            type="password"
-            isRequired
-            minLength={isLogin ? undefined : 8}
-            maxLength={72}
-          >
-            <Label>Password</Label>
-            <Input
-              placeholder={isLogin ? "Your password" : "At least 8 characters"}
-              autoComplete={isLogin ? "current-password" : "new-password"}
-            />
-            <FieldError />
-          </TextField>
-          <Button type="submit" fullWidth isPending={pending}>
-            {isLogin ? "Sign in" : "Create account"}
-          </Button>
-        </Form>
-      </Card.Content>
-      <Card.Footer className="justify-center text-sm text-muted">
-        {isLogin ? (
-          <span>
-            No account?{" "}
-            <Link className="text-accent hover:underline" href="/register">
-              Create one
-            </Link>
-          </span>
-        ) : (
-          <span>
-            Already registered?{" "}
-            <Link className="text-accent hover:underline" href="/login">
-              Sign in
-            </Link>
-          </span>
+    <div>
+      <h2 className="text-2xl font-semibold tracking-tight">{isLogin ? "Sign in" : "Create an account"}</h2>
+      <p className="mt-1.5 text-sm text-muted">
+        {isLogin ? "Welcome back. Pick up where your webhooks left off." : "Your first endpoint is a minute away."}
+      </p>
+
+      <Form className="mt-8 flex flex-col gap-5" onSubmit={onSubmit}>
+        {error && (
+          <Alert status="danger">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description>{error}</Alert.Description>
+            </Alert.Content>
+          </Alert>
         )}
-      </Card.Footer>
-    </Card>
+        {!isLogin && (
+          <TextField name="name" maxLength={100}>
+            <Label>Name</Label>
+            <Input placeholder="Ada Lovelace" autoComplete="name" />
+          </TextField>
+        )}
+        <TextField name="email" type="email" isRequired maxLength={254}>
+          <Label>Email</Label>
+          <Input placeholder="you@company.com" autoComplete="email" />
+          <FieldError />
+        </TextField>
+        <TextField name="password" type="password" isRequired minLength={isLogin ? undefined : 8} maxLength={72}>
+          <Label>Password</Label>
+          <Input
+            placeholder={isLogin ? "••••••••" : "At least 8 characters"}
+            autoComplete={isLogin ? "current-password" : "new-password"}
+          />
+          <FieldError />
+        </TextField>
+        <Button type="submit" fullWidth isPending={pending} className="mt-1">
+          {isLogin ? "Sign in" : "Create account"}
+          {!pending && <ArrowRight className="size-4" />}
+        </Button>
+      </Form>
+
+      <p className="mt-8 border-t border-border pt-6 text-sm text-muted">
+        {isLogin ? "New to WebhookBox? " : "Already have an account? "}
+        <Link className="font-medium text-foreground underline-offset-4 hover:underline" href={isLogin ? "/register" : "/login"}>
+          {isLogin ? "Create an account" : "Sign in"}
+        </Link>
+      </p>
+    </div>
   );
 }

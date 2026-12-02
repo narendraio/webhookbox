@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Replays" };
 export default function Page() {
   return (
     <>
-      <PageHeader title="Replays" description="Re-send captured events to any URL with retries." />
+      <PageHeader eyebrow="Deliver" title="Replays" description="Re-send captured events to any URL with retries." />
       <PendingSection phase={4} />
     </>
   );

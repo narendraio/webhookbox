@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Endpoints" };
 export default function Page() {
   return (
     <>
-      <PageHeader title="Endpoints" description="Create endpoints with unique URLs and capture incoming requests." />
+      <PageHeader eyebrow="Capture" title="Endpoints" description="Create endpoints with unique URLs and capture incoming requests." />
       <PendingSection phase={2} />
     </>
   );
