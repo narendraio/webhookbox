@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* A restrained indigo accent on neutral surfaces. */
+:root,
+.light,
+[data-theme="light"] {
+  --accent: oklch(0.55 0.17 270);
+  --radius: 0.6rem;
+}
+
+.dark,
+[data-theme="dark"] {
+  --accent: oklch(0.68 0.15 270);
+  --background: oklch(0.145 0.004 286);
+  --surface: oklch(0.185 0.005 286);
+  --surface-secondary: oklch(0.215 0.005 286);
+  --border: oklch(0.26 0.006 286);
+  --separator: oklch(0.24 0.006 286);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}

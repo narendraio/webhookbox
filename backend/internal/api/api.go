@@ -1,0 +1,99 @@
+// Package api implements the WebhookBox REST API.
+package api
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/webhookbox/webhookbox/backend/internal/auth"
+	"github.com/webhookbox/webhookbox/backend/internal/config"
+	"github.com/webhookbox/webhookbox/backend/internal/httpx"
+	"github.com/webhookbox/webhookbox/backend/internal/ratelimit"
+	"github.com/webhookbox/webhookbox/backend/internal/store"
+)
+
+const sessionCookie = "wb_session"
+
+// Server holds the API dependencies.
+type Server struct {
+	cfg         *config.Config
+	log         *slog.Logger
+	store       *store.Store
+	redis       *redis.Client
+	signer      *auth.Signer
+	authLimiter *ratelimit.Keyed
+}
+
+// New returns an API server.
+func New(cfg *config.Config, log *slog.Logger, st *store.Store, rdb *redis.Client) *Server {
+	return &Server{
+		cfg:    cfg,
+		log:    log,
+		store:  st,
+		redis:  rdb,
+		signer: auth.NewSigner(cfg.JWTSecret),
+		// 10 attempts, then one every 6 seconds per client IP.
+		authLimiter: ratelimit.New(1.0/6, 10),
+	}
+}
+
+// Handler builds the Gin engine with all routes.
+func (s *Server) Handler() (http.Handler, error) {
+	// Routes are logged by our own structured logger; Gin's debug output is noise.
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	if err := r.SetTrustedProxies(s.cfg.TrustedProxies); err != nil {
+		return nil, err
+	}
+	r.Use(httpx.RequestID(), httpx.Logger(s.log), httpx.Recovery(s.log), httpx.SecurityHeaders())
+	r.NoRoute(func(c *gin.Context) { httpx.Error(c, http.StatusNotFound, "not_found", "Route not found") })
+
+	r.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	r.GET("/readyz", s.readyz)
+
+	v1 := r.Group("/api/v1")
+	v1.Use(s.originCheck())
+
+	authGroup := v1.Group("/auth")
+	authGroup.POST("/register", s.rateLimitByIP(), s.register)
+	authGroup.POST("/login", s.rateLimitByIP(), s.login)
+	authGroup.POST("/logout", s.logout)
+	authGroup.GET("/me", s.authenticate(true), s.me)
+
+	authed := v1.Group("", s.authenticate(false))
+	authed.GET("/projects", s.listProjects)
+	authed.POST("/projects", s.requireUser, s.createProject)
+
+	project := authed.Group("/projects/:projectID", s.loadProject)
+	project.GET("", s.getProject)
+	project.PATCH("", s.requireUser, s.renameProject)
+	project.DELETE("", s.requireUser, s.deleteProject)
+	project.GET("/settings", s.getSettings)
+	project.PUT("/settings", s.requireUser, s.updateSettings)
+	project.GET("/api-keys", s.requireUser, s.listAPIKeys)
+	project.POST("/api-keys", s.requireUser, s.createAPIKey)
+	project.DELETE("/api-keys/:keyID", s.requireUser, s.revokeAPIKey)
+
+	return r, nil
+}
+
+func (s *Server) readyz(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+	defer cancel()
+	checks := gin.H{"postgres": "ok", "redis": "ok"}
+	status := http.StatusOK
+	if err := s.store.Pool().Ping(ctx); err != nil {
+		checks["postgres"] = err.Error()
+		status = http.StatusServiceUnavailable
+	}
+	// Redis is degraded-but-ready: the API still serves without it.
+	if err := s.redis.Ping(ctx).Err(); err != nil {
+		checks["redis"] = err.Error()
+	}
+	c.JSON(status, checks)
+}

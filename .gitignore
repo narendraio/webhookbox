@@ -1,0 +1,11 @@
+.env
+.DS_Store
+backend/bin/
+*.test
+coverage.out
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+dashboard/next-env.d.ts
+dashboard/playwright-report/
+dashboard/test-results/
