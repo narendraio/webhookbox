@@ -15,8 +15,10 @@ import (
 	"github.com/webhookbox/webhookbox/backend/internal/config"
 	"github.com/webhookbox/webhookbox/backend/internal/database"
 	"github.com/webhookbox/webhookbox/backend/internal/httpx"
+	"github.com/webhookbox/webhookbox/backend/internal/ingest"
 	"github.com/webhookbox/webhookbox/backend/internal/logging"
 	"github.com/webhookbox/webhookbox/backend/internal/redisx"
+	"github.com/webhookbox/webhookbox/backend/internal/store"
 )
 
 func main() {
@@ -65,7 +67,8 @@ func run() error {
 		}
 		c.JSON(http.StatusOK, gin.H{"postgres": "ok"})
 	})
-	// Webhook capture routes are added in Phase 2.
+	r.NoRoute(func(c *gin.Context) { httpx.Error(c, http.StatusNotFound, "not_found", "Not found") })
+	ingest.New(cfg, log, store.New(pool), rdb).Register(r)
 
 	return httpx.Serve(ctx, httpx.NewServer(cfg.IngestAddr, r), 30*time.Second)
 }

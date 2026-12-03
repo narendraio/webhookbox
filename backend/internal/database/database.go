@@ -61,7 +61,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return err
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithSessionLocker(locker))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS, goose.WithSessionLocker(locker),
+		// Feature branches add migrations independently; apply any that are missing.
+		goose.WithAllowOutofOrder(true))
 	if err != nil {
 		return err
 	}

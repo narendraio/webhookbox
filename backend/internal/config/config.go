@@ -32,8 +32,8 @@ type Config struct {
 	AllowRegistration bool
 	MigrateOnStart    bool
 
-	IngestMaxBodyBytes  int64
-	IngestRateLimitRPS  float64
+	IngestMaxBodyBytes   int64
+	IngestRateLimitRPS   float64
 	IngestRateLimitBurst int
 	IngestIPRateLimitRPS float64
 

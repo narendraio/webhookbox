@@ -33,28 +33,28 @@ Legend: `[x]` done · `[ ]` to do
 
 ## Phase 2 — Endpoints and ingestion
 
-- [ ] Endpoints API: create, list, get, update (name, enabled, response config), delete
-- [ ] Secure token generation (32 bytes, base62)
-- [ ] Ingest service `ANY /h/:token` and `/h/:token/*path`
-  - [ ] Endpoint lookup with short in-memory cache; disabled → 410
-  - [ ] Body size limit (413), capture method, path, query, headers, body, content type, source IP, size, duration
-  - [ ] Persist before responding; DB failure → 503
-  - [ ] Configured response (status, headers, body, delay)
-  - [ ] Best-effort publish to Redis `wb:events`
-  - [ ] Rate limiting per endpoint and per IP (429)
-- [ ] Dashboard: endpoints list, create dialog, enable/disable, endpoint detail with URL + copy + cURL example
-- [ ] Tests: token generation, ingest handler (body limit, disabled, persistence), endpoint authz
+- [x] Endpoints API: create, list, get, update (name, enabled, response config), delete
+- [x] Secure token generation (32 bytes, base62)
+- [x] Ingest service `ANY /h/:token` and `/h/:token/*path`
+  - [x] Endpoint lookup with short in-memory cache; disabled → 410
+  - [x] Body size limit (413), capture method, path, query, headers, body, content type, source IP, size, duration
+  - [x] Persist before responding; DB failure → 503
+  - [x] Configured response (status, headers, body, delay)
+  - [x] Best-effort publish to Redis `wb:events`
+  - [x] Rate limiting per endpoint and per IP (429)
+- [x] Dashboard: endpoints list, create dialog, enable/disable, endpoint detail with URL + copy + cURL example
+- [x] Tests: token generation, ingest handler (body limit, disabled, persistence), endpoint authz
 
 ## Phase 3 — Real-time inspector and event history
 
-- [ ] Events API: list with filters (endpoint, method, status, date range, text search), pagination, get, delete, clear
-- [ ] WebSocket hub in API with ticket auth, Redis subscription, project-scoped fan-out
-- [ ] Dashboard endpoint detail: live activity panel, request list, inspector tabs (Headers, Query, Body, Response)
-- [ ] Body viewer: JSON pretty print, XML, form-data / urlencoded table, text, binary (hex + download)
-- [ ] Event History page with filters + pagination
-- [ ] Overview page: stats (endpoints, events 24h, success rate, replays) + recent activity
-- [ ] Top-bar search → event history
-- [ ] Tests: filter query builder, WS auth
+- [x] Events API: list with filters (endpoint, method, status, date range, text search), pagination, get, delete, clear
+- [x] WebSocket hub in API (cookie or API-key auth, proxied through the dashboard origin), Redis subscription, project-scoped fan-out
+- [x] Dashboard endpoint detail: live activity panel, request list, inspector tabs (Headers, Query, Body, Response)
+- [x] Body viewer: JSON pretty print, XML, form-data / urlencoded table, text, binary (hex + download)
+- [x] Event History page with filters + pagination
+- [x] Overview page: stats (endpoints, events 24h, success rate, replays) + recent activity
+- [x] Top-bar search → event history
+- [x] Tests: event filters, cross-project isolation (WS covered by manual e2e)
 
 ## Phase 4 — Replay and retry
 

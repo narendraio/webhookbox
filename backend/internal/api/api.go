@@ -14,6 +14,8 @@ import (
 	"github.com/webhookbox/webhookbox/backend/internal/config"
 	"github.com/webhookbox/webhookbox/backend/internal/httpx"
 	"github.com/webhookbox/webhookbox/backend/internal/ratelimit"
+	"github.com/webhookbox/webhookbox/backend/internal/realtime"
+	"github.com/webhookbox/webhookbox/backend/internal/redisx"
 	"github.com/webhookbox/webhookbox/backend/internal/store"
 )
 
@@ -27,6 +29,7 @@ type Server struct {
 	redis       *redis.Client
 	signer      *auth.Signer
 	authLimiter *ratelimit.Keyed
+	hub         *realtime.Hub
 }
 
 // New returns an API server.
@@ -39,7 +42,13 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, rdb *redis.Clien
 		signer: auth.NewSigner(cfg.JWTSecret),
 		// 10 attempts, then one every 6 seconds per client IP.
 		authLimiter: ratelimit.New(1.0/6, 10),
+		hub:         realtime.NewHub(log),
 	}
+}
+
+// RunRealtime forwards Redis notifications to WebSocket clients until ctx ends.
+func (s *Server) RunRealtime(ctx context.Context) {
+	s.hub.Run(ctx, s.redis, redisx.ChannelEvents, redisx.ChannelReplays)
 }
 
 // Handler builds the Gin engine with all routes.
@@ -78,6 +87,20 @@ func (s *Server) Handler() (http.Handler, error) {
 	project.GET("/api-keys", s.requireUser, s.listAPIKeys)
 	project.POST("/api-keys", s.requireUser, s.createAPIKey)
 	project.DELETE("/api-keys/:keyID", s.requireUser, s.revokeAPIKey)
+	project.GET("/stats", s.projectStats)
+
+	project.GET("/endpoints", s.listEndpoints)
+	project.POST("/endpoints", s.createEndpoint)
+	project.GET("/endpoints/:endpointID", s.getEndpoint)
+	project.PATCH("/endpoints/:endpointID", s.updateEndpoint)
+	project.DELETE("/endpoints/:endpointID", s.deleteEndpoint)
+
+	project.GET("/events", s.listEvents)
+	project.DELETE("/events", s.clearEvents)
+	project.GET("/events/:eventID", s.getEvent)
+	project.DELETE("/events/:eventID", s.deleteEvent)
+
+	authed.GET("/ws", s.ws)
 
 	return r, nil
 }

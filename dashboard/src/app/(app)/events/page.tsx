@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/ui";
-import { PendingSection } from "@/components/pending-section";
+import { Suspense } from "react";
+import { EventsView } from "@/components/events/events-view";
 
 export const metadata: Metadata = { title: "Event History" };
 
-export default function Page() {
+export default function EventsPage() {
   return (
-    <>
-      <PageHeader eyebrow="Inspect" title="Event History" description="Search, filter and inspect every captured request." />
-      <PendingSection phase={3} />
-    </>
+    <Suspense>
+      <EventsView />
+    </Suspense>
   );
 }
