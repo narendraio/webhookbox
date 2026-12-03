@@ -388,3 +388,62 @@ func TestRulesAPI(t *testing.T) {
 		t.Errorf("clear rules: %d %v", status, body)
 	}
 }
+
+func TestAlertsAPI(t *testing.T) {
+	e := newTestEnv(t)
+	c := e.client()
+	_, projectID := e.register(c, "alertsapi@example.com")
+	base := "/api/v1/projects/" + projectID + "/alerts"
+
+	cases := []struct {
+		body map[string]any
+		want int
+	}{
+		{map[string]any{"name": "a", "trigger": "event", "channel": "slack", "target": "https://hooks.slack.com/x"}, http.StatusCreated},
+		{map[string]any{"name": "b", "trigger": "status_class", "status_class": 5, "channel": "webhook", "target": "https://example.com"}, http.StatusCreated},
+		{map[string]any{"name": "c", "trigger": "silence", "silence_minutes": 30, "channel": "email", "target": "ops@example.com"}, http.StatusCreated},
+		{map[string]any{"name": "d", "trigger": "status_class", "channel": "slack", "target": "https://x.io"}, http.StatusBadRequest},
+		{map[string]any{"name": "e", "trigger": "event", "channel": "slack", "target": "ftp://x"}, http.StatusBadRequest},
+		{map[string]any{"name": "f", "trigger": "event", "channel": "email", "target": "not-an-email"}, http.StatusBadRequest},
+		{map[string]any{"name": "g", "trigger": "event", "channel": "sms", "target": "1"}, http.StatusBadRequest},
+		{map[string]any{"name": "h", "trigger": "event", "channel": "slack", "target": "https://x.io", "endpoint_id": uuid.NewString()}, http.StatusBadRequest},
+	}
+	var firstID string
+	for i, tc := range cases {
+		status, body := e.do(c, "POST", base, tc.body, nil)
+		if status != tc.want {
+			t.Errorf("case %d: %d %v", i, status, body)
+		}
+		if i == 0 {
+			firstID = body["id"].(string)
+		}
+	}
+	_, list := e.do(c, "GET", base, nil, nil)
+	if len(list["data"].([]any)) != 3 || list["email_available"] != false {
+		t.Errorf("list: %v", list)
+	}
+
+	// Loopback targets are blocked by the SSRF guard, and the attempt is recorded.
+	status, _ := e.do(c, "PUT", base+"/"+firstID,
+		map[string]any{"name": "a", "trigger": "event", "channel": "webhook", "target": "http://127.0.0.1:9/hook"}, nil)
+	if status != http.StatusOK {
+		t.Fatalf("update: %d", status)
+	}
+	status, res := e.do(c, "POST", base+"/"+firstID+"/test", nil, nil)
+	if status != http.StatusOK || res["success"] != false || !strings.Contains(res["error"].(string), "private") {
+		t.Errorf("test to loopback: %d %v", status, res)
+	}
+	_, deliveries := e.do(c, "GET", base+"/"+firstID+"/deliveries", nil, nil)
+	if len(deliveries["data"].([]any)) != 1 {
+		t.Errorf("deliveries: %v", deliveries)
+	}
+
+	other := e.client()
+	_, otherProject := e.register(other, "alertsapi2@example.com")
+	if status, _ := e.do(other, "DELETE", "/api/v1/projects/"+otherProject+"/alerts/"+firstID, nil, nil); status != http.StatusNotFound {
+		t.Errorf("cross-project delete: %d", status)
+	}
+	if status, _ := e.do(c, "DELETE", base+"/"+firstID, nil, nil); status != http.StatusNoContent {
+		t.Errorf("delete: %d", status)
+	}
+}

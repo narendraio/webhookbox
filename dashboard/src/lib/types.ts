@@ -140,3 +140,34 @@ export interface ResponseRule {
   response_body: string;
   response_delay_ms: number;
 }
+
+export type AlertTrigger = "event" | "status_class" | "silence";
+export type AlertChannel = "slack" | "discord" | "webhook" | "email";
+
+export interface AlertRule {
+  id: string;
+  project_id: string;
+  endpoint_id: string | null;
+  name: string;
+  enabled: boolean;
+  trigger: AlertTrigger;
+  status_class: 4 | 5 | null;
+  silence_minutes: number | null;
+  channel: AlertChannel;
+  target: string;
+  cooldown_minutes: number;
+  silence_notified: boolean;
+  last_triggered_at: string | null;
+  last_error: string | null;
+  email_available: boolean;
+  created_at: string;
+}
+
+export interface AlertDelivery {
+  id: string;
+  success: boolean;
+  message: string;
+  error: string | null;
+  is_test: boolean;
+  created_at: string;
+}

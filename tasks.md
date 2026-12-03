@@ -104,3 +104,13 @@ Legend: `[x]` done · `[ ]` to do
 - [x] `GET/PUT /endpoints/:id/rules` with validation and limits (20 rules, 10 conditions)
 - [x] Rules tab editor; matched rule shown in request list and inspector
 - [x] Tests: engine unit tests, ingest integration (JSON rule, fallback, every Nth), API validation and isolation
+
+## Feature: Alerts and silence monitor
+
+- [x] `alert_rules` + `alert_deliveries` tables (last 50 deliveries per alert)
+- [x] Triggers: any request, 4xx/5xx responses, no requests for N minutes (+ "resumed" notice)
+- [x] Scope: whole project or one endpoint; cooldown batches matching requests
+- [x] Channels: Slack, Discord, generic JSON webhook, email (SMTP, optional)
+- [x] Worker evaluates every `ALERT_INTERVAL`; row locks (`FOR NO KEY UPDATE SKIP LOCKED`) for multiple workers
+- [x] SSRF-safe outbound client (`internal/netguard`): blocks private/loopback/metadata IPs at dial time, no redirects
+- [x] API: CRUD, "send test", delivery history; Alerts page in the dashboard

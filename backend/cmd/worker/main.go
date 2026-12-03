@@ -10,11 +10,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/narendraio/webhookbox/backend/internal/alerts"
 	"github.com/narendraio/webhookbox/backend/internal/config"
 	"github.com/narendraio/webhookbox/backend/internal/database"
 	"github.com/narendraio/webhookbox/backend/internal/httpx"
 	"github.com/narendraio/webhookbox/backend/internal/logging"
+	"github.com/narendraio/webhookbox/backend/internal/netguard"
 	"github.com/narendraio/webhookbox/backend/internal/redisx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 func main() {
@@ -29,7 +32,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	_ = logging.New("worker", cfg.LogLevel, cfg.LogFormat)
+	log := logging.New("worker", cfg.LogLevel, cfg.LogFormat)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -51,7 +54,19 @@ func run() error {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	})
-	// Replay processing and retention jobs are added in Phases 4 and 6.
+	runner := &alerts.Runner{
+		Store: store.New(pool),
+		Notifier: &alerts.Sender{
+			HTTP: netguard.NewClient(15*time.Second, cfg.ReplayAllowPrivateNetworks),
+			SMTP: alerts.SMTPConfig{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername,
+				Password: cfg.SMTPPassword, From: cfg.SMTPFrom},
+		},
+		Log:             log,
+		DashboardOrigin: cfg.DashboardOrigin,
+		Interval:        cfg.AlertInterval,
+	}
+	go runner.Run(ctx)
+	// Replay processing and retention jobs are added in later phases.
 
 	return httpx.Serve(ctx, httpx.NewServer(cfg.WorkerAddr, mux), 30*time.Second)
 }
