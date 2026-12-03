@@ -39,6 +39,7 @@ func (s *Server) listProjects(c *gin.Context) {
 			s.internalError(c, err)
 			return
 		}
+		project.Role = store.RoleEditor
 		c.JSON(http.StatusOK, gin.H{"data": []store.Project{project}})
 		return
 	}
@@ -78,6 +79,7 @@ func (s *Server) renameProject(c *gin.Context) {
 		s.internalError(c, err)
 		return
 	}
+	project.Role = getRole(c)
 	c.JSON(http.StatusOK, project)
 }
 

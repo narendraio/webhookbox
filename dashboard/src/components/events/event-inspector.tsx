@@ -6,10 +6,12 @@ import { useEffect, useState } from "react";
 import { MethodBadge, StatusBadge } from "@/components/badges";
 import { BodyViewer, KeyValueTable } from "@/components/events/body-viewer";
 import { CompareButton } from "@/components/events/compare-dialog";
+import { ShareButton } from "@/components/events/share-button";
 import { CopyButton } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatBytes, formatDuration, toCurl } from "@/lib/format";
 import type { EventDetail } from "@/lib/types";
+import { useCan } from "@/stores/session";
 
 export interface InspectorTab {
   id: string;
@@ -32,6 +34,7 @@ export function EventInspector({
   extraTabs?: InspectorTab[];
   extraActions?: (event: EventDetail) => React.ReactNode;
 }) {
+  const canEdit = useCan("editor");
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,11 +97,12 @@ export function EventInspector({
         <div className="flex items-center gap-1">
           {extraActions?.(event)}
           <CompareButton projectId={projectId} event={event} />
+          {canEdit && <ShareButton projectId={projectId} event={event} />}
           <span className="inline-flex items-center rounded-md border border-border pl-2 text-xs text-muted">
             <Terminal className="mr-1 size-3.5" /> cURL
             <CopyButton value={curl} label="Copy as cURL" />
           </span>
-          <AlertDialog>
+          {canEdit && <AlertDialog>
             <Button isIconOnly size="sm" variant="ghost" aria-label="Delete event">
               <Trash2 className="size-4" />
             </Button>
@@ -121,7 +125,7 @@ export function EventInspector({
                 </AlertDialog.Dialog>
               </AlertDialog.Container>
             </AlertDialog.Backdrop>
-          </AlertDialog>
+          </AlertDialog>}
         </div>
       </div>
 

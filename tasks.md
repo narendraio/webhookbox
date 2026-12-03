@@ -122,3 +122,13 @@ Legend: `[x]` done · `[ ]` to do
 - [x] Events filter `schema=invalid`; list badge; inspector Validation tab
 - [x] Schema tab with editor and "Generate from latest request" (schema inference)
 - [x] Compare dialog: diff two requests from the same endpoint (canonical JSON body line diff + headers)
+
+## Feature: Teams and shareable event links
+
+- [x] `project_members` (owner / editor / viewer), backfilled from existing owners
+- [x] Role checks on every project route; API keys act as editors; WebSocket access by membership
+- [x] Invite by email: existing users added directly, others via a 7-day link bound to their email
+- [x] Change roles, remove members, leave a project; a project always keeps an owner
+- [x] `event_shares`: hashed tokens, expiry, revoke; public `GET /api/v1/shared/:token` (rate limited)
+- [x] Sensitive headers redacted by default; source IP never exposed
+- [x] Dashboard: Members section, invite accept page, Share dialog, public `/share/:token` page, read-only UI for viewers

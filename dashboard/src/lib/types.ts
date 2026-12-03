@@ -6,10 +6,13 @@ export interface User {
   updated_at: string;
 }
 
+export type ProjectRole = "owner" | "editor" | "viewer";
+
 export interface Project {
   id: string;
   owner_id: string;
   name: string;
+  role?: ProjectRole;
   created_at: string;
   updated_at: string;
 }
@@ -178,5 +181,31 @@ export interface AlertDelivery {
   message: string;
   error: string | null;
   is_test: boolean;
+  created_at: string;
+}
+
+export interface Member {
+  user_id: string;
+  email: string;
+  name: string;
+  role: ProjectRole;
+  created_at: string;
+}
+
+export interface Invitation {
+  id: string;
+  project_id: string;
+  project_name?: string;
+  email: string;
+  role: "editor" | "viewer";
+  expires_at: string;
+  created_at: string;
+}
+
+export interface Share {
+  id: string;
+  event_id: string;
+  redact_sensitive: boolean;
+  expires_at: string;
   created_at: string;
 }

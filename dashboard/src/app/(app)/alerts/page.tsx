@@ -8,7 +8,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatTime, timeAgo } from "@/lib/format";
 import type { AlertDelivery, AlertRule, EndpointWithStats, ListResponse } from "@/lib/types";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 const CHANNEL_LABEL = { slack: "Slack", discord: "Discord", webhook: "Webhook", email: "Email" } as const;
 
@@ -25,6 +25,7 @@ function describeTrigger(a: AlertRule): string {
 
 export default function AlertsPage() {
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const [alerts, setAlerts] = useState<AlertRule[] | null>(null);
   const [emailAvailable, setEmailAvailable] = useState(false);
   const [endpoints, setEndpoints] = useState<EndpointWithStats[]>([]);
@@ -66,9 +67,11 @@ export default function AlertsPage() {
         title="Alerts"
         description="Get notified in Slack, Discord, email or any webhook when requests arrive, fail, or stop arriving."
         actions={
-          <Button onPress={() => setEditing("new")}>
-            <Plus className="size-4" /> New alert
-          </Button>
+          canEdit && (
+            <Button onPress={() => setEditing("new")}>
+              <Plus className="size-4" /> New alert
+            </Button>
+          )
         }
       />
 
