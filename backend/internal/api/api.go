@@ -10,9 +10,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/narendraio/webhookbox/backend/internal/alerts"
 	"github.com/narendraio/webhookbox/backend/internal/auth"
 	"github.com/narendraio/webhookbox/backend/internal/config"
 	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/netguard"
 	"github.com/narendraio/webhookbox/backend/internal/ratelimit"
 	"github.com/narendraio/webhookbox/backend/internal/realtime"
 	"github.com/narendraio/webhookbox/backend/internal/redisx"
@@ -30,6 +32,8 @@ type Server struct {
 	signer      *auth.Signer
 	authLimiter *ratelimit.Keyed
 	hub         *realtime.Hub
+	alertSender alerts.Notifier
+	testLimiter *ratelimit.Keyed
 }
 
 // New returns an API server.
@@ -43,6 +47,12 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, rdb *redis.Clien
 		// 10 attempts, then one every 6 seconds per client IP.
 		authLimiter: ratelimit.New(1.0/6, 10),
 		hub:         realtime.NewHub(log),
+		alertSender: &alerts.Sender{
+			HTTP: netguard.NewClient(15*time.Second, cfg.ReplayAllowPrivateNetworks),
+			SMTP: alerts.SMTPConfig{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername,
+				Password: cfg.SMTPPassword, From: cfg.SMTPFrom},
+		},
+		testLimiter: ratelimit.New(1.0/5, 2),
 	}
 }
 
@@ -96,6 +106,13 @@ func (s *Server) Handler() (http.Handler, error) {
 	project.DELETE("/endpoints/:endpointID", s.deleteEndpoint)
 	project.GET("/endpoints/:endpointID/rules", s.listRules)
 	project.PUT("/endpoints/:endpointID/rules", s.replaceRules)
+
+	project.GET("/alerts", s.listAlerts)
+	project.POST("/alerts", s.createAlert)
+	project.PUT("/alerts/:alertID", s.updateAlert)
+	project.DELETE("/alerts/:alertID", s.deleteAlert)
+	project.POST("/alerts/:alertID/test", s.testAlert)
+	project.GET("/alerts/:alertID/deliveries", s.listAlertDeliveries)
 
 	project.GET("/events", s.listEvents)
 	project.DELETE("/events", s.clearEvents)

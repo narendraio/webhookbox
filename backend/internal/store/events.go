@@ -60,6 +60,9 @@ func scanEvent(row pgx.Row) (Event, error) {
 
 // InsertEvent stores a captured request and fills in its id and timestamps.
 func (s *Store) InsertEvent(ctx context.Context, e *Event) error {
+	if e.Body == nil {
+		e.Body = []byte{} // the column is NOT NULL; nil would encode as NULL
+	}
 	return s.pool.QueryRow(ctx, `
 		INSERT INTO webhook_events (endpoint_id, project_id, method, path, query, headers, body, body_size,
 			content_type, source_ip, response_status, duration_us, signature_valid, matched_rule_id,
