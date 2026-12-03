@@ -2,15 +2,19 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/webhookbox/webhookbox/backend/internal/config"
 	"github.com/webhookbox/webhookbox/backend/internal/redisx"
@@ -254,5 +258,96 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	if last != http.StatusTooManyRequests {
 		t.Fatalf("last status = %d, want 429", last)
+	}
+}
+
+func TestEndpointsAndEvents(t *testing.T) {
+	e := newTestEnv(t)
+	c := e.client()
+	_, projectID := e.register(c, "frank@example.com")
+	base := "/api/v1/projects/" + projectID
+
+	status, ep := e.do(c, "POST", base+"/endpoints", map[string]string{"name": "Stripe"}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create endpoint: %d %v", status, ep)
+	}
+	epID := ep["id"].(string)
+	token := ep["token"].(string)
+	if len(token) != 32 || ep["url"] != "http://ingest.test/h/"+token {
+		t.Errorf("token/url: %v %v", token, ep["url"])
+	}
+
+	status, upd := e.do(c, "PATCH", base+"/endpoints/"+epID,
+		map[string]any{"enabled": false, "response_status": 500, "response_headers": map[string]string{"X-A": "1"}}, nil)
+	if status != http.StatusOK || upd["enabled"] != false || upd["response_status"].(float64) != 500 || upd["name"] != "Stripe" {
+		t.Fatalf("update: %d %v", status, upd)
+	}
+	if status, _ := e.do(c, "PATCH", base+"/endpoints/"+epID,
+		map[string]any{"response_headers": map[string]string{"Bad Header": "x"}}, nil); status != http.StatusBadRequest {
+		t.Errorf("bad header accepted: %d", status)
+	}
+	if status, _ := e.do(c, "PATCH", base+"/endpoints/"+epID, map[string]any{"response_status": 99}, nil); status != http.StatusBadRequest {
+		t.Errorf("bad status accepted: %d", status)
+	}
+
+	// Insert events directly (ingest has its own tests).
+	ctx := context.Background()
+	pid, _ := uuid.Parse(projectID)
+	eid, _ := uuid.Parse(epID)
+	for i, m := range []string{"POST", "POST", "GET"} {
+		ev := &store.Event{EndpointID: eid, ProjectID: pid, Method: m, Path: "/p", Query: map[string][]string{},
+			Headers: map[string][]string{"X-N": {strconv.Itoa(i)}}, Body: []byte(`{"n":` + strconv.Itoa(i) + `}`),
+			ResponseStatus: []int{200, 500, 404}[i], ReceivedAt: time.Now()}
+		if err := e.st.InsertEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	checkTotal := func(query string, want float64) {
+		t.Helper()
+		status, body := e.do(c, "GET", base+"/events"+query, nil, nil)
+		if status != http.StatusOK || body["total"].(float64) != want {
+			t.Errorf("events%s: %d total=%v want %v", query, status, body["total"], want)
+		}
+	}
+	checkTotal("", 3)
+	checkTotal("?method=post", 2)
+	checkTotal("?status=5xx", 1)
+	checkTotal("?status=404", 1)
+	checkTotal(`?q="n":2`, 1)
+	checkTotal("?endpoint_id="+epID+"&per_page=1", 3)
+	if status, _ := e.do(c, "GET", base+"/events?status=abc", nil, nil); status != http.StatusBadRequest {
+		t.Errorf("bad status filter: %d", status)
+	}
+
+	_, list := e.do(c, "GET", base+"/events?per_page=1", nil, nil)
+	first := list["data"].([]any)[0].(map[string]any)
+	status, detail := e.do(c, "GET", base+"/events/"+first["id"].(string), nil, nil)
+	if status != http.StatusOK || detail["body_text"] == nil || detail["body_base64"] == "" || detail["endpoint_name"] != "Stripe" {
+		t.Fatalf("event detail: %d %v", status, detail)
+	}
+
+	// Another user cannot see the event.
+	other := e.client()
+	_, otherProject := e.register(other, "grace@example.com")
+	if status, _ := e.do(other, "GET", "/api/v1/projects/"+otherProject+"/events/"+first["id"].(string), nil, nil); status != http.StatusNotFound {
+		t.Errorf("cross-project event read: %d", status)
+	}
+
+	if status, _ := e.do(c, "DELETE", base+"/events/"+first["id"].(string), nil, nil); status != http.StatusNoContent {
+		t.Errorf("delete event: %d", status)
+	}
+	status, cleared := e.do(c, "DELETE", base+"/events?endpoint_id="+epID, nil, nil)
+	if status != http.StatusOK || cleared["deleted"].(float64) != 2 {
+		t.Errorf("clear: %d %v", status, cleared)
+	}
+
+	status, stats := e.do(c, "GET", base+"/stats", nil, nil)
+	if status != http.StatusOK || stats["endpoints"].(float64) != 1 || len(stats["hourly"].([]any)) != 24 {
+		t.Errorf("stats: %d %v", status, stats)
+	}
+
+	if status, _ := e.do(c, "DELETE", base+"/endpoints/"+epID, nil, nil); status != http.StatusNoContent {
+		t.Errorf("delete endpoint: %d", status)
 	}
 }

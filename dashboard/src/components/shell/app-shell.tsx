@@ -4,6 +4,7 @@ import { Button, Spinner } from "@heroui/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { errorMessage } from "@/lib/api";
+import { useLive } from "@/stores/live";
 import { useSession } from "@/stores/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -15,6 +16,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const load = useSession((s) => s.load);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const currentProjectId = useSession((s) => s.currentProjectId);
+  const connectLive = useLive((s) => s.connect);
+  const disconnectLive = useLive((s) => s.disconnect);
+
+  // One live connection per tab, following the selected project.
+  useEffect(() => {
+    if (status === "authenticated" && currentProjectId) connectLive(currentProjectId);
+    else disconnectLive();
+  }, [status, currentProjectId, connectLive, disconnectLive]);
 
   useEffect(() => {
     if (status === "idle") {

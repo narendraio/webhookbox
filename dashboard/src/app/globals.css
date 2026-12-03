@@ -132,3 +132,13 @@ kbd,
   background-image: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
   background-size: 22px 22px;
 }
+
+/* Highlight newly arrived rows in live lists. */
+@keyframes flash {
+  from {
+    background-color: color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}

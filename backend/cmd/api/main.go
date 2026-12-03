@@ -60,5 +60,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	go srv.RunRealtime(ctx)
 	return httpx.Serve(ctx, httpx.NewServer(cfg.APIAddr, handler), 15*time.Second)
 }
