@@ -163,6 +163,7 @@ export function EventInspector({
           <KeyValueTable
             rows={[
               ["Status returned", String(event.response_status)],
+              ["Response from", event.matched_rule_name ? `Rule: ${event.matched_rule_name}` : "Default response"],
               ["Processing time", formatDuration(event.duration_us)],
               ["Received at", new Date(event.received_at).toISOString()],
               ["Content type", event.content_type || "—"],

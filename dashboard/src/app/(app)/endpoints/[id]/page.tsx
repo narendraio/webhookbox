@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LiveDot } from "@/components/badges";
 import { IntegrateTab } from "@/components/endpoints/integrate-tab";
 import { ResponseSettings } from "@/components/endpoints/response-settings";
+import { RulesEditor } from "@/components/endpoints/rules-editor";
 import { EventInspector } from "@/components/events/event-inspector";
 import { EventList } from "@/components/events/event-list";
 import { CopyButton, EmptyState } from "@/components/ui";
@@ -133,6 +134,10 @@ export default function EndpointDetailPage() {
               Response
               <Tabs.Indicator />
             </Tabs.Tab>
+            <Tabs.Tab id="rules">
+              Rules
+              <Tabs.Indicator />
+            </Tabs.Tab>
             <Tabs.Tab id="integrate">
               Integrate
               <Tabs.Indicator />
@@ -144,6 +149,9 @@ export default function EndpointDetailPage() {
         </Tabs.Panel>
         <Tabs.Panel id="response" className="pt-5">
           <ResponseSettings endpoint={endpoint} onSave={update} />
+        </Tabs.Panel>
+        <Tabs.Panel id="rules" className="pt-5">
+          <RulesEditor projectId={project.id} endpoint={endpoint} />
         </Tabs.Panel>
         <Tabs.Panel id="integrate" className="pt-5">
           <IntegrateTab endpoint={endpoint} />

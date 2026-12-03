@@ -94,6 +94,8 @@ func (s *Server) Handler() (http.Handler, error) {
 	project.GET("/endpoints/:endpointID", s.getEndpoint)
 	project.PATCH("/endpoints/:endpointID", s.updateEndpoint)
 	project.DELETE("/endpoints/:endpointID", s.deleteEndpoint)
+	project.GET("/endpoints/:endpointID/rules", s.listRules)
+	project.PUT("/endpoints/:endpointID/rules", s.replaceRules)
 
 	project.GET("/events", s.listEvents)
 	project.DELETE("/events", s.clearEvents)

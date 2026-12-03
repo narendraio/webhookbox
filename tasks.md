@@ -93,3 +93,14 @@ Legend: `[x]` done · `[ ]` to do
 - [x] Reconnect with backoff and catch-up of events missed while disconnected; de-duplication
 - [x] Module path matches the repository so `go install` works
 - [x] Dashboard "Forward to localhost" snippet, README section, `make cli`
+
+## Feature: Conditional response rules
+
+- [x] `endpoint_rules` table (ordered), per-endpoint request counter, matched rule recorded on events
+- [x] Conditions on method, path, header, query param, raw body and JSON field (dot path); match all/any
+- [x] Operators: equals, not equals, contains, not contains, starts with, regex (RE2), exists, not exists
+- [x] Triggers: every Nth request, percentage of requests
+- [x] First matching enabled rule decides status, headers, body and delay; default response otherwise
+- [x] `GET/PUT /endpoints/:id/rules` with validation and limits (20 rules, 10 conditions)
+- [x] Rules tab editor; matched rule shown in request list and inspector
+- [x] Tests: engine unit tests, ingest integration (JSON rule, fallback, every Nth), API validation and isolation
