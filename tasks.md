@@ -84,3 +84,12 @@ Legend: `[x]` done · `[ ]` to do
 - [ ] README: features, quick start, configuration, self-hosting, development, testing
 - [ ] Production notes (TLS/reverse proxy, backups, scaling)
 - [ ] `docker compose up -d` end-to-end verification
+
+## Feature: Forward webhooks to localhost (CLI)
+
+- [x] `webhookbox` CLI (`backend/cmd/webhookbox`): `listen`, `endpoints`
+- [x] API-key auth over REST and WebSocket (direct API URL or dashboard URL)
+- [x] Replays method, headers (minus hop-by-hop), query and body; optional `--preserve-path`
+- [x] Reconnect with backoff and catch-up of events missed while disconnected; de-duplication
+- [x] Module path matches the repository so `go install` works
+- [x] Dashboard "Forward to localhost" snippet, README section, `make cli`
