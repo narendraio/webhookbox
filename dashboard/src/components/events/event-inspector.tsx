@@ -5,6 +5,7 @@ import { Terminal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MethodBadge, StatusBadge } from "@/components/badges";
 import { BodyViewer, KeyValueTable } from "@/components/events/body-viewer";
+import { CompareButton } from "@/components/events/compare-dialog";
 import { CopyButton } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { formatBytes, formatDuration, toCurl } from "@/lib/format";
@@ -78,6 +79,12 @@ export function EventInspector({
             <MethodBadge method={event.method} className="w-auto" />
             <code className="truncate text-sm">{event.path}</code>
             <StatusBadge status={event.response_status} />
+            {event.schema_valid === false && (
+              <span className="rounded bg-danger/12 px-1.5 py-0.5 font-mono text-[10px] text-danger">schema ✗</span>
+            )}
+            {event.schema_valid === true && (
+              <span className="rounded bg-success/12 px-1.5 py-0.5 font-mono text-[10px] text-success">schema ✓</span>
+            )}
           </div>
           <p className="mt-1.5 font-mono text-[11px] text-muted">
             {new Date(event.received_at).toLocaleString()} · {formatBytes(event.body_size)} ·{" "}
@@ -86,6 +93,7 @@ export function EventInspector({
         </div>
         <div className="flex items-center gap-1">
           {extraActions?.(event)}
+          <CompareButton projectId={projectId} event={event} />
           <span className="inline-flex items-center rounded-md border border-border pl-2 text-xs text-muted">
             <Terminal className="mr-1 size-3.5" /> cURL
             <CopyButton value={curl} label="Copy as cURL" />
@@ -136,6 +144,15 @@ export function EventInspector({
               Response
               <Tabs.Indicator />
             </Tabs.Tab>
+            {event.schema_valid !== null && (
+              <Tabs.Tab id="validation">
+                Validation{" "}
+                {event.schema_valid === false && (
+                  <span className="ml-1 text-danger">{event.schema_errors?.length ?? 0}</span>
+                )}
+                <Tabs.Indicator />
+              </Tabs.Tab>
+            )}
             {extraTabs.map((t) => (
               <Tabs.Tab key={t.id} id={t.id}>
                 {t.label}
@@ -174,6 +191,23 @@ export function EventInspector({
             ]}
           />
         </Tabs.Panel>
+        {event.schema_valid !== null && (
+          <Tabs.Panel id="validation" className="py-4">
+            {event.schema_valid ? (
+              <p className="text-sm text-success">The body matches the endpoint&apos;s JSON Schema.</p>
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-md border border-border">
+                {(event.schema_errors ?? []).map((issue, i) => (
+                  <li key={i} className="px-3 py-2 text-[13px]">
+                    <code className="text-xs text-danger">{issue.path || "/"}</code>
+                    <span className="ml-2">{issue.message}</span>
+                    {issue.keyword && <span className="ml-2 font-mono text-[11px] text-muted">{issue.keyword}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Tabs.Panel>
+        )}
         {extraTabs.map((t) => (
           <Tabs.Panel key={t.id} id={t.id} className="py-4">
             {t.render(event)}

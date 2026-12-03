@@ -84,6 +84,13 @@ func parseEventFilter(c *gin.Context) (store.EventFilter, string) {
 			*p.dst = &t
 		}
 	}
+	switch c.Query("schema") {
+	case "":
+	case "invalid":
+		f.SchemaInvalid = true
+	default:
+		return f, `schema filter must be "invalid"`
+	}
 	if len(f.Query) > 200 {
 		return f, "q must be at most 200 characters"
 	}

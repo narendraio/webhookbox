@@ -3,6 +3,7 @@ package ingest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/narendraio/webhookbox/backend/internal/ratelimit"
 	"github.com/narendraio/webhookbox/backend/internal/realtime"
 	"github.com/narendraio/webhookbox/backend/internal/rules"
+	"github.com/narendraio/webhookbox/backend/internal/schema"
 	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
@@ -65,7 +67,7 @@ func (s *Service) capture(c *gin.Context) {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Unknown webhook endpoint")
 		return
 	}
-	ep, endpointRules, err := s.endpoints.get(ctx, s.store, token)
+	ep, endpointRules, endpointSchema, err := s.endpoints.get(ctx, s.store, token, s.log)
 	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Unknown webhook endpoint")
 		return
@@ -135,6 +137,13 @@ func (s *Service) capture(c *gin.Context) {
 	if matched != nil {
 		ev.MatchedRuleID, ev.MatchedRuleName = &matched.ID, &matched.Name
 	}
+	if endpointSchema != nil {
+		valid, issues := endpointSchema.Validate(body)
+		ev.SchemaValid = &valid
+		if !valid {
+			ev.SchemaErrors, _ = json.Marshal(issues)
+		}
+	}
 	ev.DurationUS = time.Since(start).Microseconds()
 
 	// Persist before acknowledging. If this fails the sender gets 503 and retries.
@@ -151,7 +160,7 @@ func (s *Service) capture(c *gin.Context) {
 		ID: ev.ID, EndpointID: ev.EndpointID, ProjectID: ev.ProjectID, EndpointName: ep.Name, Method: ev.Method,
 		Path: ev.Path, BodySize: ev.BodySize, ContentType: ev.ContentType, SourceIP: ev.SourceIP,
 		ResponseStatus: ev.ResponseStatus, DurationUS: ev.DurationUS, MatchedRuleName: ev.MatchedRuleName,
-		ReceivedAt: ev.ReceivedAt,
+		SchemaValid: ev.SchemaValid, ReceivedAt: ev.ReceivedAt,
 	}
 	go realtime.PublishEvent(context.WithoutCancel(ctx), s.redis, s.log, summary)
 
@@ -203,6 +212,7 @@ func captureHeaders(r *http.Request) map[string][]string {
 type cachedEndpoint struct {
 	ep      store.Endpoint
 	rules   []rules.Rule
+	schema  *schema.Compiled
 	err     error
 	expires time.Time
 }
@@ -213,23 +223,30 @@ type endpointCache struct {
 	entries map[string]cachedEndpoint
 }
 
-func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string) (store.Endpoint, []rules.Rule, error) {
+func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string, log *slog.Logger) (store.Endpoint, []rules.Rule, *schema.Compiled, error) {
 	now := time.Now()
 	ec.mu.Lock()
 	if e, ok := ec.entries[token]; ok && now.Before(e.expires) {
 		ec.mu.Unlock()
-		return e.ep, e.rules, e.err
+		return e.ep, e.rules, e.schema, e.err
 	}
 	ec.mu.Unlock()
 
 	ep, err := st.GetEndpointByToken(ctx, token)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return ep, nil, err // do not cache transient errors
+		return ep, nil, nil, err // do not cache transient errors
 	}
 	var rs []rules.Rule
+	var compiled *schema.Compiled
 	if err == nil {
 		if rs, err = st.ListRules(ctx, ep.ID); err != nil {
-			return ep, nil, err
+			return ep, nil, nil, err
+		}
+		if len(ep.JSONSchema) > 0 {
+			var cerr error
+			if compiled, cerr = schema.Compile(ep.JSONSchema); cerr != nil {
+				log.Warn("stored schema does not compile; validation skipped", "endpoint_id", ep.ID, "error", cerr)
+			}
 		}
 	}
 	ec.mu.Lock()
@@ -240,7 +257,7 @@ func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string)
 			}
 		}
 	}
-	ec.entries[token] = cachedEndpoint{ep: ep, rules: rs, err: err, expires: now.Add(cacheTTL)}
+	ec.entries[token] = cachedEndpoint{ep: ep, rules: rs, schema: compiled, err: err, expires: now.Add(cacheTTL)}
 	ec.mu.Unlock()
-	return ep, rs, err
+	return ep, rs, compiled, err
 }
