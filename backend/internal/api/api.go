@@ -34,6 +34,7 @@ type Server struct {
 	hub         *realtime.Hub
 	alertSender alerts.Notifier
 	testLimiter *ratelimit.Keyed
+	shareLimit  *ratelimit.Keyed
 }
 
 // New returns an API server.
@@ -53,6 +54,7 @@ func New(cfg *config.Config, log *slog.Logger, st *store.Store, rdb *redis.Clien
 				Password: cfg.SMTPPassword, From: cfg.SMTPFrom},
 		},
 		testLimiter: ratelimit.New(1.0/5, 2),
+		shareLimit:  ratelimit.New(2, 30),
 	}
 }
 
@@ -88,37 +90,57 @@ func (s *Server) Handler() (http.Handler, error) {
 	authed.GET("/projects", s.listProjects)
 	authed.POST("/projects", s.requireUser, s.createProject)
 
+	// Viewers can read; editors (and API keys) can change endpoints, events,
+	// rules, alerts and shares; owners manage the project, keys and members.
 	project := authed.Group("/projects/:projectID", s.loadProject)
+	edit := project.Group("", s.requireRole(store.RoleEditor))
+	own := project.Group("", s.requireUser, s.requireRole(store.RoleOwner))
+
 	project.GET("", s.getProject)
-	project.PATCH("", s.requireUser, s.renameProject)
-	project.DELETE("", s.requireUser, s.deleteProject)
+	own.PATCH("", s.renameProject)
+	own.DELETE("", s.deleteProject)
 	project.GET("/settings", s.getSettings)
-	project.PUT("/settings", s.requireUser, s.updateSettings)
-	project.GET("/api-keys", s.requireUser, s.listAPIKeys)
-	project.POST("/api-keys", s.requireUser, s.createAPIKey)
-	project.DELETE("/api-keys/:keyID", s.requireUser, s.revokeAPIKey)
+	own.PUT("/settings", s.updateSettings)
+	own.GET("/api-keys", s.listAPIKeys)
+	own.POST("/api-keys", s.createAPIKey)
+	own.DELETE("/api-keys/:keyID", s.revokeAPIKey)
 	project.GET("/stats", s.projectStats)
 
+	project.GET("/members", s.requireUser, s.listMembers)
+	own.POST("/members", s.inviteMember)
+	own.PATCH("/members/:userID", s.updateMember)
+	project.DELETE("/members/:userID", s.requireUser, s.removeMember) // owners, or a member leaving
+	own.DELETE("/invitations/:invitationID", s.revokeInvitation)
+
 	project.GET("/endpoints", s.listEndpoints)
-	project.POST("/endpoints", s.createEndpoint)
+	edit.POST("/endpoints", s.createEndpoint)
 	project.GET("/endpoints/:endpointID", s.getEndpoint)
-	project.PATCH("/endpoints/:endpointID", s.updateEndpoint)
-	project.DELETE("/endpoints/:endpointID", s.deleteEndpoint)
-	project.PUT("/endpoints/:endpointID/schema", s.setEndpointSchema)
+	edit.PATCH("/endpoints/:endpointID", s.updateEndpoint)
+	edit.DELETE("/endpoints/:endpointID", s.deleteEndpoint)
+	edit.PUT("/endpoints/:endpointID/schema", s.setEndpointSchema)
 	project.GET("/endpoints/:endpointID/rules", s.listRules)
-	project.PUT("/endpoints/:endpointID/rules", s.replaceRules)
+	edit.PUT("/endpoints/:endpointID/rules", s.replaceRules)
 
 	project.GET("/alerts", s.listAlerts)
-	project.POST("/alerts", s.createAlert)
-	project.PUT("/alerts/:alertID", s.updateAlert)
-	project.DELETE("/alerts/:alertID", s.deleteAlert)
-	project.POST("/alerts/:alertID/test", s.testAlert)
+	edit.POST("/alerts", s.createAlert)
+	edit.PUT("/alerts/:alertID", s.updateAlert)
+	edit.DELETE("/alerts/:alertID", s.deleteAlert)
+	edit.POST("/alerts/:alertID/test", s.testAlert)
 	project.GET("/alerts/:alertID/deliveries", s.listAlertDeliveries)
 
 	project.GET("/events", s.listEvents)
-	project.DELETE("/events", s.clearEvents)
+	edit.DELETE("/events", s.clearEvents)
 	project.GET("/events/:eventID", s.getEvent)
-	project.DELETE("/events/:eventID", s.deleteEvent)
+	edit.DELETE("/events/:eventID", s.deleteEvent)
+	project.GET("/events/:eventID/shares", s.listShares)
+	edit.POST("/events/:eventID/shares", s.requireUser, s.createShare)
+	edit.DELETE("/shares/:shareID", s.deleteShare)
+
+	authed.GET("/invitations/:token", s.requireUser, s.getInvitation)
+	authed.POST("/invitations/:token/accept", s.requireUser, s.acceptInvitation)
+
+	// Public, unauthenticated: read-only shared event.
+	v1.GET("/shared/:token", s.rateLimitShared(), s.getSharedEvent)
 
 	authed.GET("/ws", s.ws)
 

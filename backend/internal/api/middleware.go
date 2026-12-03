@@ -16,6 +16,7 @@ import (
 const (
 	ctxPrincipal = "principal"
 	ctxProject   = "project"
+	ctxRole      = "role"
 )
 
 // principal is the authenticated caller: a dashboard user or an API key.
@@ -33,6 +34,20 @@ func getPrincipal(c *gin.Context) *principal {
 func getProject(c *gin.Context) store.Project {
 	p, _ := c.Get(ctxProject)
 	return p.(store.Project)
+}
+
+// getRole is the caller's role in the loaded project. API keys act as editors.
+func getRole(c *gin.Context) string { return c.GetString(ctxRole) }
+
+// requireRole rejects callers below the given project role.
+func (s *Server) requireRole(min string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if store.RoleRank(getRole(c)) < store.RoleRank(min) {
+			httpx.Error(c, http.StatusForbidden, "forbidden", "Your role in this project does not allow this action")
+			return
+		}
+		c.Next()
+	}
 }
 
 // originCheck rejects cross-origin state-changing requests that rely on the
@@ -133,28 +148,43 @@ func (s *Server) requireUser(c *gin.Context) {
 	c.Next()
 }
 
-// loadProject loads :projectID and checks the caller may access it. Projects
-// the caller cannot see are reported as not found.
+// loadProject loads :projectID and resolves the caller's role. Projects the
+// caller cannot see are reported as not found.
 func (s *Server) loadProject(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("projectID"))
 	if err != nil {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Project not found")
 		return
 	}
+	ctx := c.Request.Context()
 	p := getPrincipal(c)
-	if p.APIKey != nil && p.APIKey.ProjectID != id {
-		httpx.Error(c, http.StatusNotFound, "not_found", "Project not found")
-		return
+	role := store.RoleEditor
+	if p.APIKey != nil {
+		if p.APIKey.ProjectID != id {
+			httpx.Error(c, http.StatusNotFound, "not_found", "Project not found")
+			return
+		}
+	} else {
+		role, err = s.store.ProjectRole(ctx, id, p.User.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, "not_found", "Project not found")
+			return
+		} else if err != nil {
+			s.internalError(c, err)
+			return
+		}
 	}
-	project, err := s.store.GetProject(c.Request.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && p.User != nil && project.OwnerID != p.User.ID) {
+	project, err := s.store.GetProject(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Project not found")
 		return
 	} else if err != nil {
 		s.internalError(c, err)
 		return
 	}
+	project.Role = role
 	c.Set(ctxProject, project)
+	c.Set(ctxRole, role)
 	c.Next()
 }
 

@@ -10,10 +10,11 @@ import { api, errorMessage } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import type { Endpoint, EndpointWithStats, ListResponse } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 export default function EndpointsPage() {
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const [endpoints, setEndpoints] = useState<EndpointWithStats[] | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const subscribe = useLive((s) => s.subscribe);
@@ -50,9 +51,11 @@ export default function EndpointsPage() {
         title="Endpoints"
         description="Each endpoint has a unique URL that records every request sent to it."
         actions={
-          <Button onPress={() => setCreateOpen(true)}>
-            <Plus className="size-4" /> New endpoint
-          </Button>
+          canEdit && (
+            <Button onPress={() => setCreateOpen(true)}>
+              <Plus className="size-4" /> New endpoint
+            </Button>
+          )
         }
       />
 
@@ -62,9 +65,11 @@ export default function EndpointsPage() {
           title="No endpoints yet"
           description="Create an endpoint to get a URL you can point any webhook provider at."
           action={
-            <Button onPress={() => setCreateOpen(true)}>
-              <Plus className="size-4" /> Create endpoint
-            </Button>
+            canEdit && (
+              <Button onPress={() => setCreateOpen(true)}>
+                <Plus className="size-4" /> Create endpoint
+              </Button>
+            )
           }
         />
       )}

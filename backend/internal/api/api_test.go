@@ -447,3 +447,87 @@ func TestAlertsAPI(t *testing.T) {
 		t.Errorf("delete: %d", status)
 	}
 }
+
+func TestTeamsAndSharing(t *testing.T) {
+	e := newTestEnv(t)
+	owner, viewer := e.client(), e.client()
+	_, projectID := e.register(owner, "owner@example.com")
+	e.register(viewer, "viewer@example.com")
+	base := "/api/v1/projects/" + projectID
+
+	// Existing users are added directly.
+	status, res := e.do(owner, "POST", base+"/members", map[string]string{"email": "viewer@example.com", "role": "viewer"}, nil)
+	if status != http.StatusCreated || res["added"] != true {
+		t.Fatalf("add viewer: %d %v", status, res)
+	}
+	if status, _ := e.do(viewer, "GET", base+"/endpoints", nil, nil); status != http.StatusOK {
+		t.Errorf("viewer read: %d", status)
+	}
+	if status, _ := e.do(viewer, "POST", base+"/endpoints", map[string]string{"name": "x"}, nil); status != http.StatusForbidden {
+		t.Errorf("viewer write: %d", status)
+	}
+	if status, _ := e.do(viewer, "GET", base+"/api-keys", nil, nil); status != http.StatusForbidden {
+		t.Errorf("viewer api keys: %d", status)
+	}
+
+	// Unknown emails get an invitation link that only that email can accept.
+	status, res = e.do(owner, "POST", base+"/members", map[string]string{"email": "new@example.com", "role": "editor"}, nil)
+	if status != http.StatusCreated || res["added"] != false {
+		t.Fatalf("invite: %d %v", status, res)
+	}
+	token := strings.TrimPrefix(res["invite_url"].(string), testOrigin+"/invite/")
+	if status, _ := e.do(viewer, "POST", "/api/v1/invitations/"+token+"/accept", nil, nil); status != http.StatusNotFound {
+		t.Errorf("wrong user accepted invitation: %d", status)
+	}
+	invitee := e.client()
+	e.register(invitee, "new@example.com")
+	if status, res := e.do(invitee, "POST", "/api/v1/invitations/"+token+"/accept", nil, nil); status != http.StatusOK {
+		t.Fatalf("accept: %d %v", status, res)
+	}
+	if status, _ := e.do(invitee, "POST", base+"/endpoints", map[string]string{"name": "by editor"}, nil); status != http.StatusCreated {
+		t.Errorf("editor write: %d", status)
+	}
+
+	// The last owner cannot leave or be demoted.
+	_, me := e.do(owner, "GET", "/api/v1/auth/me", nil, nil)
+	ownerID := me["user"].(map[string]any)["id"].(string)
+	if status, _ := e.do(owner, "PATCH", base+"/members/"+ownerID, map[string]string{"role": "viewer"}, nil); status != http.StatusConflict {
+		t.Errorf("demote last owner: %d", status)
+	}
+
+	// Share links: public, redacted, revocable.
+	pid, _ := uuid.Parse(projectID)
+	_, ep := e.do(owner, "POST", base+"/endpoints", map[string]string{"name": "S"}, nil)
+	eid, _ := uuid.Parse(ep["id"].(string))
+	ev := &store.Event{EndpointID: eid, ProjectID: pid, Method: "POST", Path: "/", Query: map[string][]string{},
+		Headers: map[string][]string{"Authorization": {"Bearer secret"}, "Stripe-Signature": {"v1=x"}, "X-Ok": {"1"}},
+		Body: []byte("{}"), SourceIP: "203.0.113.9", ResponseStatus: 200, ReceivedAt: time.Now()}
+	if err := e.st.InsertEvent(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.do(viewer, "POST", base+"/events/"+ev.ID.String()+"/shares", map[string]int{"expires_in_hours": 24}, nil); status != http.StatusForbidden {
+		t.Errorf("viewer share: %d", status)
+	}
+	status, res = e.do(owner, "POST", base+"/events/"+ev.ID.String()+"/shares", map[string]int{"expires_in_hours": 24}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("share: %d %v", status, res)
+	}
+	shareToken := strings.TrimPrefix(res["url"].(string), testOrigin+"/share/")
+	shareID := res["share"].(map[string]any)["id"].(string)
+
+	status, pub := e.do(&http.Client{}, "GET", "/api/v1/shared/"+shareToken, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("public share: %d %v", status, pub)
+	}
+	pe := pub["event"].(map[string]any)
+	hdr := pe["headers"].(map[string]any)
+	if pe["source_ip"] != "" || hdr["Authorization"].([]any)[0] != "[redacted]" || hdr["Stripe-Signature"].([]any)[0] != "[redacted]" || hdr["X-Ok"].([]any)[0] != "1" {
+		t.Errorf("redaction: %v", pe)
+	}
+	if status, _ := e.do(owner, "DELETE", base+"/shares/"+shareID, nil, nil); status != http.StatusNoContent {
+		t.Errorf("revoke share: %d", status)
+	}
+	if status, _ := e.do(&http.Client{}, "GET", "/api/v1/shared/"+shareToken, nil, nil); status != http.StatusNotFound {
+		t.Errorf("revoked share still public: %d", status)
+	}
+}

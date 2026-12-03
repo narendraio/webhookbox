@@ -16,7 +16,7 @@ import { CopyButton, EmptyState } from "@/components/ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Endpoint, EventSummary, Paginated } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 const PAGE_SIZE = 50;
 
@@ -24,6 +24,7 @@ export default function EndpointDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const [endpoint, setEndpoint] = useState<Endpoint | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -84,7 +85,10 @@ export default function EndpointDetailPage() {
           <h1 className="truncate text-[26px] font-semibold tracking-tight">{endpoint.name}</h1>
           <LiveDotForProject />
         </div>
-        <div className="flex items-center gap-3">
+        {!canEdit && (
+          <span className="rounded-md border border-border px-2 py-1 font-mono text-[11px] text-muted">read-only</span>
+        )}
+        {canEdit && <div className="flex items-center gap-3">
           <Switch isSelected={endpoint.enabled} onChange={(v) => update({ enabled: v })} size="sm">
             <Switch.Content>
               <Switch.Control>
@@ -119,7 +123,7 @@ export default function EndpointDetailPage() {
               </AlertDialog.Container>
             </AlertDialog.Backdrop>
           </AlertDialog>
-        </div>
+        </div>}
       </div>
 
       <UrlBar endpoint={endpoint} />

@@ -10,7 +10,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { EndpointWithStats, EventSummary, ListResponse, Paginated } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 const PER_PAGE = 50;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
@@ -24,6 +24,7 @@ const RANGES: Record<string, { label: string; ms: number }> = {
 
 export function EventsView() {
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -122,7 +123,7 @@ export function EventsView() {
         title="Event History"
         description="Search, filter and inspect every captured request."
         actions={
-          <AlertDialog>
+          canEdit && <AlertDialog>
             <Button variant="ghost" className="text-danger" isDisabled={!result?.total}>
               Clear history
             </Button>
