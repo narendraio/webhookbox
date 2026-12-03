@@ -1,4 +1,4 @@
-module github.com/webhookbox/webhookbox/backend
+module github.com/narendraio/webhookbox/backend
 
 go 1.26.0
 
