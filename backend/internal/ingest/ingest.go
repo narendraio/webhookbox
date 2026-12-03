@@ -14,11 +14,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/ratelimit"
-	"github.com/webhookbox/webhookbox/backend/internal/realtime"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/ratelimit"
+	"github.com/narendraio/webhookbox/backend/internal/realtime"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 // cacheTTL bounds how long endpoint config changes take to reach ingest.

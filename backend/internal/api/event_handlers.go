@@ -11,8 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 // eventJSON exposes the body both as base64 (always) and as text when it is valid UTF-8.

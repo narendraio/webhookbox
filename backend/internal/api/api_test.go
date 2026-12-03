@@ -16,10 +16,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/redisx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
-	"github.com/webhookbox/webhookbox/backend/internal/testutil"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/redisx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/testutil"
 )
 
 const testOrigin = "http://dashboard.test"

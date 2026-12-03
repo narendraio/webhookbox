@@ -77,6 +77,25 @@ make test-integration   # adds API integration tests against Postgres
 `make test-integration` drops and recreates the `public` schema of `TEST_DATABASE_URL`;
 point it at a throwaway database.
 
+## Forward webhooks to localhost
+
+The `webhookbox` CLI streams captured webhooks to a local server, so you can work on
+your handler without exposing your machine to the internet.
+
+```bash
+go install github.com/narendraio/webhookbox/backend/cmd/webhookbox@latest   # or: make cli
+
+export WEBHOOKBOX_API_URL=http://localhost:3000   # dashboard URL (or the API URL)
+export WEBHOOKBOX_API_KEY=wbk_...                 # Settings → API keys
+
+webhookbox endpoints
+webhookbox listen --endpoint "Stripe payments" --forward http://localhost:4000/webhooks
+```
+
+Each request is replayed with its method, headers, query string and body (add
+`--preserve-path` to append the captured path). If the connection drops, the CLI
+reconnects and forwards anything captured in the meantime.
+
 ## API authentication
 
 - **Dashboard sessions:** `POST /api/v1/auth/login` sets an HttpOnly `wb_session` cookie.
