@@ -114,3 +114,11 @@ Legend: `[x]` done · `[ ]` to do
 - [x] Worker evaluates every `ALERT_INTERVAL`; row locks (`FOR NO KEY UPDATE SKIP LOCKED`) for multiple workers
 - [x] SSRF-safe outbound client (`internal/netguard`): blocks private/loopback/metadata IPs at dial time, no redirects
 - [x] API: CRUD, "send test", delivery history; Alerts page in the dashboard
+
+## Feature: Payload validation and side-by-side diff
+
+- [x] Optional JSON Schema per endpoint (`PUT /endpoints/:id/schema`); remote/file `$ref`s refused
+- [x] Ingest validates bodies, stores `schema_valid` + up to 20 issues; invalid requests are still captured
+- [x] Events filter `schema=invalid`; list badge; inspector Validation tab
+- [x] Schema tab with editor and "Generate from latest request" (schema inference)
+- [x] Compare dialog: diff two requests from the same endpoint (canonical JSON body line diff + headers)

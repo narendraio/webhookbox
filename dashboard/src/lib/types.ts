@@ -59,6 +59,7 @@ export interface Endpoint {
   response_delay_ms: number;
   signature_scheme: string | null;
   signing_secret?: string | null;
+  json_schema: unknown | null;
   created_at: string;
   updated_at: string;
 }
@@ -81,6 +82,7 @@ export interface EventSummary {
   response_status: number;
   duration_us: number;
   matched_rule_name: string | null;
+  schema_valid: boolean | null;
   received_at: string;
 }
 
@@ -91,6 +93,13 @@ export interface EventDetail extends Omit<EventSummary, "endpoint_name"> {
   body_base64: string;
   body_text: string | null;
   signature_valid: boolean | null;
+  schema_errors: SchemaIssue[] | null;
+}
+
+export interface SchemaIssue {
+  path: string;
+  keyword: string;
+  message: string;
 }
 
 export interface Paginated<T> {

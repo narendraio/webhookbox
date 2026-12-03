@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -28,6 +29,8 @@ type Event struct {
 	SignatureValid  *bool               `json:"signature_valid"`
 	MatchedRuleID   *uuid.UUID          `json:"matched_rule_id"`
 	MatchedRuleName *string             `json:"matched_rule_name"`
+	SchemaValid     *bool               `json:"schema_valid"`
+	SchemaErrors    json.RawMessage     `json:"schema_errors"`
 	ReceivedAt      time.Time           `json:"received_at"`
 }
 
@@ -45,16 +48,17 @@ type EventSummary struct {
 	ResponseStatus  int       `json:"response_status"`
 	DurationUS      int64     `json:"duration_us"`
 	MatchedRuleName *string   `json:"matched_rule_name"`
+	SchemaValid     *bool     `json:"schema_valid"`
 	ReceivedAt      time.Time `json:"received_at"`
 }
 
 const eventColumns = `id, endpoint_id, project_id, method, path, query, headers, body, body_size, content_type,
-	source_ip, response_status, duration_us, signature_valid, matched_rule_id, matched_rule_name, received_at`
+	source_ip, response_status, duration_us, signature_valid, matched_rule_id, matched_rule_name, schema_valid, schema_errors, received_at`
 
 func scanEvent(row pgx.Row) (Event, error) {
 	var e Event
 	err := row.Scan(&e.ID, &e.EndpointID, &e.ProjectID, &e.Method, &e.Path, &e.Query, &e.Headers, &e.Body,
-		&e.BodySize, &e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.SignatureValid, &e.MatchedRuleID, &e.MatchedRuleName, &e.ReceivedAt)
+		&e.BodySize, &e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.SignatureValid, &e.MatchedRuleID, &e.MatchedRuleName, &e.SchemaValid, &e.SchemaErrors, &e.ReceivedAt)
 	return e, mapErr(err)
 }
 
@@ -66,24 +70,25 @@ func (s *Store) InsertEvent(ctx context.Context, e *Event) error {
 	return s.pool.QueryRow(ctx, `
 		INSERT INTO webhook_events (endpoint_id, project_id, method, path, query, headers, body, body_size,
 			content_type, source_ip, response_status, duration_us, signature_valid, matched_rule_id,
-			matched_rule_name, received_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			matched_rule_name, schema_valid, schema_errors, received_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)
 		RETURNING id`,
 		e.EndpointID, e.ProjectID, e.Method, e.Path, e.Query, e.Headers, e.Body, e.BodySize, e.ContentType,
-		e.SourceIP, e.ResponseStatus, e.DurationUS, e.SignatureValid, e.MatchedRuleID, e.MatchedRuleName, e.ReceivedAt,
+		e.SourceIP, e.ResponseStatus, e.DurationUS, e.SignatureValid, e.MatchedRuleID, e.MatchedRuleName, e.SchemaValid, nullableJSON(e.SchemaErrors), e.ReceivedAt,
 	).Scan(&e.ID)
 }
 
 // EventFilter narrows an event listing. Zero values mean "no filter".
 type EventFilter struct {
-	EndpointID  *uuid.UUID
-	Method      string
-	StatusClass int // 2 for 2xx, 4 for 4xx, …
-	Status      int // exact status
-	From, To    *time.Time
-	Query       string // free text in path, headers or body
-	Page        int    // 1-based
-	PerPage     int
+	EndpointID    *uuid.UUID
+	Method        string
+	StatusClass   int // 2 for 2xx, 4 for 4xx, …
+	Status        int // exact status
+	From, To      *time.Time
+	Query         string // free text in path, headers or body
+	SchemaInvalid bool   // only events that failed schema validation
+	Page          int    // 1-based
+	PerPage       int
 }
 
 // ListEvents returns one page of event summaries and the total count.
@@ -98,7 +103,7 @@ func (s *Store) ListEvents(ctx context.Context, projectID uuid.UUID, f EventFilt
 	args = append(args, f.PerPage, (f.Page-1)*f.PerPage)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 		SELECT ev.id, ev.endpoint_id, ev.project_id, ep.name, ev.method, ev.path, ev.body_size, ev.content_type,
-		       ev.source_ip, ev.response_status, ev.duration_us, ev.matched_rule_name, ev.received_at
+		       ev.source_ip, ev.response_status, ev.duration_us, ev.matched_rule_name, ev.schema_valid, ev.received_at
 		FROM webhook_events ev JOIN webhook_endpoints ep ON ep.id = ev.endpoint_id
 		WHERE %s
 		ORDER BY ev.received_at DESC, ev.id DESC
@@ -109,7 +114,7 @@ func (s *Store) ListEvents(ctx context.Context, projectID uuid.UUID, f EventFilt
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (EventSummary, error) {
 		var e EventSummary
 		err := r.Scan(&e.ID, &e.EndpointID, &e.ProjectID, &e.EndpointName, &e.Method, &e.Path, &e.BodySize,
-			&e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.MatchedRuleName, &e.ReceivedAt)
+			&e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.MatchedRuleName, &e.SchemaValid, &e.ReceivedAt)
 		return e, err
 	})
 	return list, total, err
@@ -138,6 +143,9 @@ func buildEventWhere(projectID uuid.UUID, f EventFilter) (string, []any) {
 	}
 	if f.To != nil {
 		add("ev.received_at <= $%d", *f.To)
+	}
+	if f.SchemaInvalid {
+		conds = append(conds, "ev.schema_valid = false")
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		pattern := "%" + escapeLike(q) + "%"
@@ -221,4 +229,11 @@ func (s *Store) GetProjectStats(ctx context.Context, projectID uuid.UUID) (Proje
 		st.Hourly = append(st.Hourly, n)
 	}
 	return st, rows.Err()
+}
+
+func nullableJSON(raw json.RawMessage) any {
+	if raw == nil {
+		return nil
+	}
+	return []byte(raw)
 }
