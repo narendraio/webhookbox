@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/narendraio/webhookbox/backend/internal/httpx"
 	"github.com/narendraio/webhookbox/backend/internal/ratelimit"
 	"github.com/narendraio/webhookbox/backend/internal/realtime"
+	"github.com/narendraio/webhookbox/backend/internal/rules"
 	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
@@ -63,7 +65,7 @@ func (s *Service) capture(c *gin.Context) {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Unknown webhook endpoint")
 		return
 	}
-	ep, err := s.endpoints.get(ctx, s.store, token)
+	ep, endpointRules, err := s.endpoints.get(ctx, s.store, token)
 	if errors.Is(err, store.ErrNotFound) {
 		httpx.Error(c, http.StatusNotFound, "not_found", "Unknown webhook endpoint")
 		return
@@ -94,11 +96,27 @@ func (s *Service) capture(c *gin.Context) {
 		return
 	}
 
-	resp := Response{Status: ep.ResponseStatus, Headers: ep.ResponseHeaders, Body: ep.ResponseBody, DelayMS: ep.ResponseDelayMS}
-
 	path := c.Param("path")
 	if path == "" {
 		path = "/"
+	}
+
+	resp := Response{Status: ep.ResponseStatus, Headers: ep.ResponseHeaders, Body: ep.ResponseBody, DelayMS: ep.ResponseDelayMS}
+	var matched *rules.Rule
+	if len(endpointRules) > 0 {
+		var count int64
+		if rules.UsesCounter(endpointRules) {
+			if count, err = s.store.NextRequestNumber(ctx, ep.ID); err != nil {
+				s.log.Warn("request counter unavailable; every-Nth rules skipped", "endpoint_id", ep.ID, "error", err)
+			}
+		}
+		matched = rules.Match(endpointRules, &rules.Request{
+			Method: c.Request.Method, Path: path, Header: c.Request.Header, Query: c.Request.URL.Query(),
+			Body: body, Count: count, Random: func() int { return rand.IntN(100) },
+		})
+		if matched != nil {
+			resp = Response{Status: matched.ResponseStatus, Headers: matched.ResponseHeaders, Body: matched.ResponseBody, DelayMS: matched.ResponseDelayMS}
+		}
 	}
 	ev := &store.Event{
 		EndpointID:     ep.ID,
@@ -113,6 +131,9 @@ func (s *Service) capture(c *gin.Context) {
 		SourceIP:       c.ClientIP(),
 		ResponseStatus: resp.Status,
 		ReceivedAt:     start.UTC(),
+	}
+	if matched != nil {
+		ev.MatchedRuleID, ev.MatchedRuleName = &matched.ID, &matched.Name
 	}
 	ev.DurationUS = time.Since(start).Microseconds()
 
@@ -129,7 +150,8 @@ func (s *Service) capture(c *gin.Context) {
 	summary := store.EventSummary{
 		ID: ev.ID, EndpointID: ev.EndpointID, ProjectID: ev.ProjectID, EndpointName: ep.Name, Method: ev.Method,
 		Path: ev.Path, BodySize: ev.BodySize, ContentType: ev.ContentType, SourceIP: ev.SourceIP,
-		ResponseStatus: ev.ResponseStatus, DurationUS: ev.DurationUS, ReceivedAt: ev.ReceivedAt,
+		ResponseStatus: ev.ResponseStatus, DurationUS: ev.DurationUS, MatchedRuleName: ev.MatchedRuleName,
+		ReceivedAt: ev.ReceivedAt,
 	}
 	go realtime.PublishEvent(context.WithoutCancel(ctx), s.redis, s.log, summary)
 
@@ -180,6 +202,7 @@ func captureHeaders(r *http.Request) map[string][]string {
 
 type cachedEndpoint struct {
 	ep      store.Endpoint
+	rules   []rules.Rule
 	err     error
 	expires time.Time
 }
@@ -190,18 +213,24 @@ type endpointCache struct {
 	entries map[string]cachedEndpoint
 }
 
-func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string) (store.Endpoint, error) {
+func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string) (store.Endpoint, []rules.Rule, error) {
 	now := time.Now()
 	ec.mu.Lock()
 	if e, ok := ec.entries[token]; ok && now.Before(e.expires) {
 		ec.mu.Unlock()
-		return e.ep, e.err
+		return e.ep, e.rules, e.err
 	}
 	ec.mu.Unlock()
 
 	ep, err := st.GetEndpointByToken(ctx, token)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return ep, err // do not cache transient errors
+		return ep, nil, err // do not cache transient errors
+	}
+	var rs []rules.Rule
+	if err == nil {
+		if rs, err = st.ListRules(ctx, ep.ID); err != nil {
+			return ep, nil, err
+		}
 	}
 	ec.mu.Lock()
 	if len(ec.entries) > 10000 {
@@ -211,7 +240,7 @@ func (ec *endpointCache) get(ctx context.Context, st *store.Store, token string)
 			}
 		}
 	}
-	ec.entries[token] = cachedEndpoint{ep: ep, err: err, expires: now.Add(cacheTTL)}
+	ec.entries[token] = cachedEndpoint{ep: ep, rules: rs, err: err, expires: now.Add(cacheTTL)}
 	ec.mu.Unlock()
-	return ep, err
+	return ep, rs, err
 }

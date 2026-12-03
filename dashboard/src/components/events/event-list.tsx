@@ -37,6 +37,7 @@ export function EventList({
                 <span className="block truncate text-[11px] text-muted">
                   {showEndpoint ? `${e.endpoint_name} · ` : ""}
                   {formatTime(e.received_at)} · {formatBytes(e.body_size)}
+                  {e.matched_rule_name && <span className="text-accent"> · {e.matched_rule_name}</span>}
                 </span>
               </span>
               <StatusBadge status={e.response_status} />

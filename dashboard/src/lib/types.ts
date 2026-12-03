@@ -80,6 +80,7 @@ export interface EventSummary {
   source_ip: string;
   response_status: number;
   duration_us: number;
+  matched_rule_name: string | null;
   received_at: string;
 }
 
@@ -106,4 +107,36 @@ export interface ProjectStats {
   success_24h: number;
   events_total: number;
   hourly: number[];
+}
+
+export type RuleField = "method" | "path" | "header" | "query" | "body" | "json";
+export type RuleOp =
+  | "equals"
+  | "not_equals"
+  | "contains"
+  | "not_contains"
+  | "starts_with"
+  | "regex"
+  | "exists"
+  | "not_exists";
+
+export interface RuleCondition {
+  field: RuleField;
+  key?: string;
+  op: RuleOp;
+  value?: string;
+}
+
+export interface ResponseRule {
+  id?: string;
+  name: string;
+  enabled: boolean;
+  match_mode: "all" | "any";
+  conditions: RuleCondition[];
+  every_nth: number | null;
+  probability: number | null;
+  response_status: number;
+  response_headers: Record<string, string>;
+  response_body: string;
+  response_delay_ms: number;
 }

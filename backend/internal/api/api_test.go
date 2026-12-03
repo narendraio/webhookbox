@@ -351,3 +351,40 @@ func TestEndpointsAndEvents(t *testing.T) {
 		t.Errorf("delete endpoint: %d", status)
 	}
 }
+
+func TestRulesAPI(t *testing.T) {
+	e := newTestEnv(t)
+	c := e.client()
+	_, projectID := e.register(c, "rules@example.com")
+	base := "/api/v1/projects/" + projectID
+	_, ep := e.do(c, "POST", base+"/endpoints", map[string]string{"name": "R"}, nil)
+	path := base + "/endpoints/" + ep["id"].(string) + "/rules"
+
+	valid := map[string]any{"rules": []map[string]any{{
+		"name": "Fail POSTs", "enabled": true, "conditions": []map[string]string{{"field": "method", "op": "equals", "value": "post"}},
+		"response_status": 500,
+	}}}
+	status, body := e.do(c, "PUT", path, valid, nil)
+	if status != http.StatusOK {
+		t.Fatalf("put rules: %d %v", status, body)
+	}
+	saved := body["data"].([]any)[0].(map[string]any)
+	if saved["match_mode"] != "all" || saved["conditions"].([]any)[0].(map[string]any)["value"] != "POST" {
+		t.Errorf("normalisation: %v", saved)
+	}
+	if status, body := e.do(c, "GET", path, nil, nil); status != http.StatusOK || len(body["data"].([]any)) != 1 {
+		t.Errorf("get rules: %d %v", status, body)
+	}
+	invalid := map[string]any{"rules": []map[string]any{{"name": "x", "response_status": 500}}}
+	if status, _ := e.do(c, "PUT", path, invalid, nil); status != http.StatusBadRequest {
+		t.Errorf("rule without trigger accepted: %d", status)
+	}
+	other := e.client()
+	_, otherProject := e.register(other, "rules2@example.com")
+	if status, _ := e.do(other, "PUT", "/api/v1/projects/"+otherProject+"/endpoints/"+ep["id"].(string)+"/rules", valid, nil); status != http.StatusNotFound {
+		t.Errorf("cross-project rules write: %d", status)
+	}
+	if status, body := e.do(c, "PUT", path, map[string]any{"rules": []any{}}, nil); status != http.StatusOK || len(body["data"].([]any)) != 0 {
+		t.Errorf("clear rules: %d %v", status, body)
+	}
+}

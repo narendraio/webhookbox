@@ -12,46 +12,49 @@ import (
 
 // Event is a captured HTTP request. Events are immutable once stored.
 type Event struct {
-	ID             uuid.UUID           `json:"id"`
-	EndpointID     uuid.UUID           `json:"endpoint_id"`
-	ProjectID      uuid.UUID           `json:"project_id"`
-	Method         string              `json:"method"`
-	Path           string              `json:"path"`
-	Query          map[string][]string `json:"query"`
-	Headers        map[string][]string `json:"headers"`
-	Body           []byte              `json:"-"`
-	BodySize       int                 `json:"body_size"`
-	ContentType    string              `json:"content_type"`
-	SourceIP       string              `json:"source_ip"`
-	ResponseStatus int                 `json:"response_status"`
-	DurationUS     int64               `json:"duration_us"`
-	SignatureValid *bool               `json:"signature_valid"`
-	ReceivedAt     time.Time           `json:"received_at"`
+	ID              uuid.UUID           `json:"id"`
+	EndpointID      uuid.UUID           `json:"endpoint_id"`
+	ProjectID       uuid.UUID           `json:"project_id"`
+	Method          string              `json:"method"`
+	Path            string              `json:"path"`
+	Query           map[string][]string `json:"query"`
+	Headers         map[string][]string `json:"headers"`
+	Body            []byte              `json:"-"`
+	BodySize        int                 `json:"body_size"`
+	ContentType     string              `json:"content_type"`
+	SourceIP        string              `json:"source_ip"`
+	ResponseStatus  int                 `json:"response_status"`
+	DurationUS      int64               `json:"duration_us"`
+	SignatureValid  *bool               `json:"signature_valid"`
+	MatchedRuleID   *uuid.UUID          `json:"matched_rule_id"`
+	MatchedRuleName *string             `json:"matched_rule_name"`
+	ReceivedAt      time.Time           `json:"received_at"`
 }
 
 // EventSummary is the list representation of an event (no headers or body).
 type EventSummary struct {
-	ID             uuid.UUID `json:"id"`
-	EndpointID     uuid.UUID `json:"endpoint_id"`
-	ProjectID      uuid.UUID `json:"project_id"`
-	EndpointName   string    `json:"endpoint_name"`
-	Method         string    `json:"method"`
-	Path           string    `json:"path"`
-	BodySize       int       `json:"body_size"`
-	ContentType    string    `json:"content_type"`
-	SourceIP       string    `json:"source_ip"`
-	ResponseStatus int       `json:"response_status"`
-	DurationUS     int64     `json:"duration_us"`
-	ReceivedAt     time.Time `json:"received_at"`
+	ID              uuid.UUID `json:"id"`
+	EndpointID      uuid.UUID `json:"endpoint_id"`
+	ProjectID       uuid.UUID `json:"project_id"`
+	EndpointName    string    `json:"endpoint_name"`
+	Method          string    `json:"method"`
+	Path            string    `json:"path"`
+	BodySize        int       `json:"body_size"`
+	ContentType     string    `json:"content_type"`
+	SourceIP        string    `json:"source_ip"`
+	ResponseStatus  int       `json:"response_status"`
+	DurationUS      int64     `json:"duration_us"`
+	MatchedRuleName *string   `json:"matched_rule_name"`
+	ReceivedAt      time.Time `json:"received_at"`
 }
 
 const eventColumns = `id, endpoint_id, project_id, method, path, query, headers, body, body_size, content_type,
-	source_ip, response_status, duration_us, signature_valid, received_at`
+	source_ip, response_status, duration_us, signature_valid, matched_rule_id, matched_rule_name, received_at`
 
 func scanEvent(row pgx.Row) (Event, error) {
 	var e Event
 	err := row.Scan(&e.ID, &e.EndpointID, &e.ProjectID, &e.Method, &e.Path, &e.Query, &e.Headers, &e.Body,
-		&e.BodySize, &e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.SignatureValid, &e.ReceivedAt)
+		&e.BodySize, &e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.SignatureValid, &e.MatchedRuleID, &e.MatchedRuleName, &e.ReceivedAt)
 	return e, mapErr(err)
 }
 
@@ -59,11 +62,12 @@ func scanEvent(row pgx.Row) (Event, error) {
 func (s *Store) InsertEvent(ctx context.Context, e *Event) error {
 	return s.pool.QueryRow(ctx, `
 		INSERT INTO webhook_events (endpoint_id, project_id, method, path, query, headers, body, body_size,
-			content_type, source_ip, response_status, duration_us, signature_valid, received_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			content_type, source_ip, response_status, duration_us, signature_valid, matched_rule_id,
+			matched_rule_name, received_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id`,
 		e.EndpointID, e.ProjectID, e.Method, e.Path, e.Query, e.Headers, e.Body, e.BodySize, e.ContentType,
-		e.SourceIP, e.ResponseStatus, e.DurationUS, e.SignatureValid, e.ReceivedAt,
+		e.SourceIP, e.ResponseStatus, e.DurationUS, e.SignatureValid, e.MatchedRuleID, e.MatchedRuleName, e.ReceivedAt,
 	).Scan(&e.ID)
 }
 
@@ -91,7 +95,7 @@ func (s *Store) ListEvents(ctx context.Context, projectID uuid.UUID, f EventFilt
 	args = append(args, f.PerPage, (f.Page-1)*f.PerPage)
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 		SELECT ev.id, ev.endpoint_id, ev.project_id, ep.name, ev.method, ev.path, ev.body_size, ev.content_type,
-		       ev.source_ip, ev.response_status, ev.duration_us, ev.received_at
+		       ev.source_ip, ev.response_status, ev.duration_us, ev.matched_rule_name, ev.received_at
 		FROM webhook_events ev JOIN webhook_endpoints ep ON ep.id = ev.endpoint_id
 		WHERE %s
 		ORDER BY ev.received_at DESC, ev.id DESC
@@ -102,7 +106,7 @@ func (s *Store) ListEvents(ctx context.Context, projectID uuid.UUID, f EventFilt
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (EventSummary, error) {
 		var e EventSummary
 		err := r.Scan(&e.ID, &e.EndpointID, &e.ProjectID, &e.EndpointName, &e.Method, &e.Path, &e.BodySize,
-			&e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.ReceivedAt)
+			&e.ContentType, &e.SourceIP, &e.ResponseStatus, &e.DurationUS, &e.MatchedRuleName, &e.ReceivedAt)
 		return e, err
 	})
 	return list, total, err
