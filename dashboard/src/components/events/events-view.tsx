@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventInspector } from "@/components/events/event-inspector";
-import { EventList } from "@/components/events/event-list";
+import { EventList, KeyboardHint } from "@/components/events/event-list";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { EndpointWithStats, EventSummary, ListResponse, Paginated } from "@/lib/types";
@@ -219,6 +219,7 @@ export function EventsView() {
               <span className="font-mono text-[11px] text-muted">
                 {result ? `${result.total.toLocaleString()} events` : "Loading…"}
               </span>
+              <KeyboardHint />
               {loading && <Spinner size="sm" aria-label="Loading" />}
             </div>
             <div className="max-h-[360px] min-h-0 flex-1 overflow-y-auto lg:max-h-none">

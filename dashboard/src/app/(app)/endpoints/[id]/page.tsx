@@ -11,7 +11,7 @@ import { ResponseSettings } from "@/components/endpoints/response-settings";
 import { RulesEditor } from "@/components/endpoints/rules-editor";
 import { SchemaEditor } from "@/components/endpoints/schema-editor";
 import { EventInspector } from "@/components/events/event-inspector";
-import { EventList } from "@/components/events/event-list";
+import { EventList, KeyboardHint } from "@/components/events/event-list";
 import { CopyButton, EmptyState } from "@/components/ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Endpoint, EventSummary, Paginated } from "@/lib/types";
@@ -300,7 +300,10 @@ function RequestsPanel({ projectId, endpoint }: { projectId: string; endpoint: E
     <div className="grid overflow-hidden rounded-lg border border-border bg-surface lg:h-[calc(100vh-320px)] lg:min-h-[520px] lg:grid-cols-[340px_1fr]">
       <div className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between border-b border-border px-4 py-2">
-          <span className="font-mono text-[11px] text-muted">{total.toLocaleString()} requests</span>
+          <span className="flex items-center gap-3">
+            <span className="font-mono text-[11px] text-muted">{total.toLocaleString()} requests</span>
+            <KeyboardHint />
+          </span>
           <AlertDialog>
             <Button size="sm" variant="ghost" className="h-7 text-xs">
               Clear
