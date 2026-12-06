@@ -8,9 +8,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/database"
-	"github.com/webhookbox/webhookbox/backend/internal/logging"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/database"
+	"github.com/narendraio/webhookbox/backend/internal/logging"
 )
 
 func main() {

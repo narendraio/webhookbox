@@ -3,13 +3,15 @@
 import { Button, Input, Label, NumberField, TextField, toast } from "@heroui/react";
 import { useEffect, useState } from "react";
 import { ApiKeysSection } from "@/components/settings/api-keys-section";
+import { MembersSection } from "@/components/team/members-section";
 import { CopyButton, PageHeader, Section } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { Project, ProjectSettings } from "@/lib/types";
-import { useCurrentProject, useSession } from "@/stores/session";
+import { useCan, useCurrentProject, useSession } from "@/stores/session";
 
 export default function SettingsPage() {
   const project = useCurrentProject();
+  const isOwner = useCan("owner");
   if (!project) return null;
 
   return (
@@ -20,9 +22,16 @@ export default function SettingsPage() {
         description="Manage the current project, data retention and API access."
       />
       <div className="flex flex-col gap-6">
-        <ProjectSection key={`p-${project.id}`} project={project} />
-        <RetentionSection key={`r-${project.id}`} projectId={project.id} />
-        <ApiKeysSection key={`k-${project.id}`} projectId={project.id} />
+        {!isOwner && (
+          <p className="rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted">
+            You are a <span className="text-foreground">{project.role}</span> in this project. Only owners can change its
+            settings, API keys and members.
+          </p>
+        )}
+        {isOwner && <ProjectSection key={`p-${project.id}`} project={project} />}
+        {isOwner && <RetentionSection key={`r-${project.id}`} projectId={project.id} />}
+        <MembersSection key={`m-${project.id}`} projectId={project.id} isOwner={isOwner} />
+        {isOwner && <ApiKeysSection key={`k-${project.id}`} projectId={project.id} />}
         <NewProjectSection />
       </div>
     </>

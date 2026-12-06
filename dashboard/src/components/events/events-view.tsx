@@ -5,12 +5,12 @@ import { ChevronLeft, ChevronRight, History } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventInspector } from "@/components/events/event-inspector";
-import { EventList } from "@/components/events/event-list";
+import { EventList, KeyboardHint } from "@/components/events/event-list";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import type { EndpointWithStats, EventSummary, ListResponse, Paginated } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 const PER_PAGE = 50;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
@@ -24,6 +24,7 @@ const RANGES: Record<string, { label: string; ms: number }> = {
 
 export function EventsView() {
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -41,6 +42,7 @@ export function EventsView() {
       method: params.get("method") ?? "",
       status: params.get("status") ?? "",
       range: params.get("range") ?? "",
+      schema: params.get("schema") ?? "",
       page: Math.max(1, Number(params.get("page") ?? 1) || 1),
     }),
     [params],
@@ -72,6 +74,7 @@ export function EventsView() {
     if (filters.endpoint) q.set("endpoint_id", filters.endpoint);
     if (filters.method) q.set("method", filters.method);
     if (filters.status) q.set("status", filters.status);
+    if (filters.schema) q.set("schema", filters.schema);
     if (filters.range && RANGES[filters.range]) q.set("from", new Date(Date.now() - RANGES[filters.range].ms).toISOString());
     let cancelled = false;
     api<Paginated<EventSummary>>(`/projects/${project.id}/events?${q}`)
@@ -96,7 +99,9 @@ export function EventsView() {
   const pages = result ? Math.max(1, Math.ceil(result.total / PER_PAGE)) : 1;
   const endpointUrl = (id: string) => endpoints.find((e) => e.id === id)?.url;
   const selectedSummary = result?.data.find((e) => e.id === selected);
-  const hasFilters = Boolean(filters.q || filters.endpoint || filters.method || filters.status || filters.range);
+  const hasFilters = Boolean(
+    filters.q || filters.endpoint || filters.method || filters.status || filters.range || filters.schema,
+  );
 
   const clearHistory = async () => {
     try {
@@ -118,7 +123,7 @@ export function EventsView() {
         title="Event History"
         description="Search, filter and inspect every captured request."
         actions={
-          <AlertDialog>
+          canEdit && <AlertDialog>
             <Button variant="ghost" className="text-danger" isDisabled={!result?.total}>
               Clear history
             </Button>
@@ -182,6 +187,13 @@ export function EventsView() {
           options={Object.entries(RANGES).map(([k, r]) => [k, r.label])}
           width="w-40"
         />
+        <FilterSelect
+          label="Schema"
+          value={filters.schema}
+          onChange={(v) => setFilter("schema", v)}
+          options={[["invalid", "Invalid payloads"]]}
+          width="w-40"
+        />
         {hasFilters && (
           <Button size="sm" variant="ghost" onPress={() => (setSearch(""), router.replace(pathname))}>
             Reset
@@ -207,6 +219,7 @@ export function EventsView() {
               <span className="font-mono text-[11px] text-muted">
                 {result ? `${result.total.toLocaleString()} events` : "Loading…"}
               </span>
+              <KeyboardHint />
               {loading && <Spinner size="sm" aria-label="Loading" />}
             </div>
             <div className="max-h-[360px] min-h-0 flex-1 overflow-y-auto lg:max-h-none">
