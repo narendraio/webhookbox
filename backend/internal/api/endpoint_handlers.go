@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -8,9 +9,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/webhookbox/webhookbox/backend/internal/auth"
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/auth"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/schema"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 const (
@@ -186,4 +188,37 @@ func optionalUUID(s string) (*uuid.UUID, bool) {
 		return nil, false
 	}
 	return &id, true
+}
+
+type schemaRequest struct {
+	Schema json.RawMessage `json:"schema"`
+}
+
+// setEndpointSchema saves a JSON Schema for the endpoint; null removes it.
+func (s *Server) setEndpointSchema(c *gin.Context) {
+	id, ok := parseUUIDParam(c, "endpointID", "Endpoint")
+	if !ok {
+		return
+	}
+	var req schemaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, "invalid_request", validationMessage(err))
+		return
+	}
+	raw := req.Schema
+	if len(raw) == 0 || string(raw) == "null" {
+		raw = nil
+	} else if _, err := schema.Compile(raw); err != nil {
+		httpx.Error(c, http.StatusBadRequest, "invalid_schema", err.Error())
+		return
+	}
+	ep, err := s.store.SetEndpointSchema(c.Request.Context(), getProject(c).ID, id, raw)
+	if errors.Is(err, store.ErrNotFound) {
+		httpx.Error(c, http.StatusNotFound, "not_found", "Endpoint not found")
+		return
+	} else if err != nil {
+		s.internalError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, endpointJSON{Endpoint: ep, URL: s.endpointURL(ep.Token)})
 }

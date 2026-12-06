@@ -9,13 +9,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/webhookbox/webhookbox/backend/internal/api"
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/database"
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/logging"
-	"github.com/webhookbox/webhookbox/backend/internal/redisx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/api"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/database"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/logging"
+	"github.com/narendraio/webhookbox/backend/internal/redisx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 func main() {
