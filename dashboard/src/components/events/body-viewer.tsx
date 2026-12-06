@@ -1,7 +1,7 @@
 "use client";
 
-import { Download } from "lucide-react";
-import { useMemo } from "react";
+import { Check, Copy, Download } from "lucide-react";
+import { useMemo, useState } from "react";
 import { decodeBase64, formatBytes } from "@/lib/format";
 
 type Kind = "empty" | "json" | "xml" | "form" | "text" | "binary";
@@ -68,6 +68,11 @@ export function BodyViewer({
   filename?: string;
 }) {
   const kind = detect(contentType, text, size);
+  const [raw, setRaw] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // Pretty view is available for formats we reformat; raw shows the bytes as received.
+  const canToggle = kind === "json" || kind === "xml" || kind === "form";
+  const showRaw = raw && canToggle;
 
   const rendered = useMemo(() => {
     if (kind === "json") {
@@ -92,6 +97,12 @@ export function BodyViewer({
     URL.revokeObjectURL(url);
   };
 
+  const copy = async () => {
+    await navigator.clipboard.writeText(text ?? base64);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
   if (kind === "empty") return <p className="py-6 text-center text-sm text-muted">No body</p>;
 
   return (
@@ -100,15 +111,48 @@ export function BodyViewer({
         <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
           {kind} · {formatBytes(size)}
         </span>
-        <button
-          type="button"
-          onClick={download}
-          className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
-        >
-          <Download className="size-3.5" /> Download
-        </button>
+        <div className="flex items-center gap-3">
+          {canToggle && (
+            <div className="flex overflow-hidden rounded-md border border-border text-[11px]" role="group" aria-label="Body view">
+              {(["Pretty", "Raw"] as const).map((label) => {
+                const active = (label === "Raw") === showRaw;
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRaw(label === "Raw")}
+                    className={`px-2 py-0.5 transition-colors ${active ? "bg-surface-tertiary text-foreground" : "text-muted hover:text-foreground"}`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={copy}
+            title={text === null ? "Copies the body as base64" : undefined}
+            className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
+          >
+            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+            {copied ? "Copied" : text === null ? "Copy base64" : "Copy"}
+          </button>
+          <button
+            type="button"
+            onClick={download}
+            className="inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-foreground"
+          >
+            <Download className="size-3.5" /> Download
+          </button>
+        </div>
       </div>
-      {kind === "form" ? (
+      {showRaw ? (
+        <pre className="max-h-[60vh] overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-4 font-mono text-xs leading-5">
+          {text}
+        </pre>
+      ) : kind === "form" ? (
         <KeyValueTable rows={Array.from(new URLSearchParams(text!).entries()).map(([k, v]) => [k, v])} />
       ) : (
         <pre className="max-h-[60vh] overflow-auto rounded-md border border-border bg-background p-4 font-mono text-xs leading-5">

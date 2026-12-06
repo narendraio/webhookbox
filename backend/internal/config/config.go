@@ -38,7 +38,13 @@ type Config struct {
 	IngestIPRateLimitRPS float64
 
 	DefaultRetentionDays       int
-	ReplayAllowPrivateNetworks bool
+	ReplayAllowPrivateNetworks bool // also applies to alert deliveries (OUTBOUND_ALLOW_PRIVATE_NETWORKS)
+	AlertInterval              time.Duration
+	SMTPHost                   string
+	SMTPPort                   int
+	SMTPUsername               string
+	SMTPPassword               string
+	SMTPFrom                   string
 	ReplayTimeout              time.Duration
 	WorkerConcurrency          int
 }
@@ -72,7 +78,14 @@ func Load() (*Config, error) {
 	c.IngestRateLimitBurst = getInt("INGEST_RATE_LIMIT_BURST", 100, &errs)
 	c.IngestIPRateLimitRPS = getFloat("INGEST_IP_RATE_LIMIT_RPS", 100, &errs)
 	c.DefaultRetentionDays = getInt("DEFAULT_RETENTION_DAYS", 7, &errs)
-	c.ReplayAllowPrivateNetworks = getBool("REPLAY_ALLOW_PRIVATE_NETWORKS", false, &errs)
+	c.ReplayAllowPrivateNetworks = getBool("OUTBOUND_ALLOW_PRIVATE_NETWORKS",
+		getBool("REPLAY_ALLOW_PRIVATE_NETWORKS", false, &errs), &errs)
+	c.AlertInterval = getDuration("ALERT_INTERVAL", 15*time.Second, &errs)
+	c.SMTPHost = getString("SMTP_HOST", "")
+	c.SMTPPort = getInt("SMTP_PORT", 587, &errs)
+	c.SMTPUsername = getString("SMTP_USERNAME", "")
+	c.SMTPPassword = os.Getenv("SMTP_PASSWORD")
+	c.SMTPFrom = getString("SMTP_FROM", "")
 	c.ReplayTimeout = getDuration("REPLAY_TIMEOUT", 15*time.Second, &errs)
 	c.WorkerConcurrency = getInt("WORKER_CONCURRENCY", 4, &errs)
 

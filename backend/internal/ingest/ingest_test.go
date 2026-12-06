@@ -11,10 +11,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/redisx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
-	"github.com/webhookbox/webhookbox/backend/internal/testutil"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/redisx"
+	"github.com/narendraio/webhookbox/backend/internal/rules"
+	"github.com/narendraio/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/testutil"
 )
 
 type fixture struct {
@@ -135,5 +136,45 @@ func TestCaptureDisabledEndpoint(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusGone {
 		t.Fatalf("disabled endpoint: %d", res.StatusCode)
+	}
+}
+
+func TestCaptureRules(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	third := 3
+	_, err := f.st.ReplaceRules(ctx, f.ep.ProjectID, f.ep.ID, []rules.Rule{
+		{Name: "Failed payments", Enabled: true, MatchMode: "all",
+			Conditions:     []rules.Condition{{Field: rules.FieldJSON, Key: "type", Op: rules.OpEquals, Value: "charge.failed"}},
+			ResponseStatus: 500, ResponseBody: "boom", ResponseHeaders: map[string]string{"Retry-After": "5"}},
+		{Name: "Every third", Enabled: true, MatchMode: "all", EveryNth: &third, ResponseStatus: 503},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(body string) (int, string, http.Header) {
+		res, err := http.Post(f.srv.URL+"/h/"+f.ep.Token, "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		return res.StatusCode, string(b), res.Header
+	}
+
+	status, body, h := send(`{"type":"charge.failed"}`) // request 1
+	if status != 500 || body != "boom" || h.Get("Retry-After") != "5" {
+		t.Fatalf("rule response: %d %q %v", status, body, h)
+	}
+	if status, _, _ := send(`{"type":"ok"}`); status != 200 { // request 2
+		t.Errorf("default response: %d", status)
+	}
+	if status, _, _ := send(`{"type":"ok"}`); status != 503 { // request 3
+		t.Errorf("every-third response: %d", status)
+	}
+
+	list, _, _ := f.st.ListEvents(ctx, f.ep.ProjectID, store.EventFilter{Page: 1, PerPage: 10})
+	if len(list) != 3 || list[2].MatchedRuleName == nil || *list[2].MatchedRuleName != "Failed payments" || list[1].MatchedRuleName != nil {
+		t.Errorf("matched rule names not recorded: %+v", list)
 	}
 }
