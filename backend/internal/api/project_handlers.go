@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/webhookbox/webhookbox/backend/internal/auth"
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/auth"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 type projectRequest struct {
@@ -39,6 +39,7 @@ func (s *Server) listProjects(c *gin.Context) {
 			s.internalError(c, err)
 			return
 		}
+		project.Role = store.RoleEditor
 		c.JSON(http.StatusOK, gin.H{"data": []store.Project{project}})
 		return
 	}
@@ -78,6 +79,7 @@ func (s *Server) renameProject(c *gin.Context) {
 		s.internalError(c, err)
 		return
 	}
+	project.Role = getRole(c)
 	c.JSON(http.StatusOK, project)
 }
 
