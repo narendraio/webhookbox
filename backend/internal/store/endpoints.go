@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ type Endpoint struct {
 	ResponseDelayMS int               `json:"response_delay_ms"`
 	SignatureScheme *string           `json:"signature_scheme"`
 	SigningSecret   *string           `json:"signing_secret,omitempty"`
+	JSONSchema      json.RawMessage   `json:"json_schema"`
 	CreatedAt       time.Time         `json:"created_at"`
 	UpdatedAt       time.Time         `json:"updated_at"`
 }
@@ -41,12 +43,12 @@ type EndpointResponse struct {
 }
 
 const endpointColumns = `id, project_id, name, token, enabled, response_status, response_headers,
-	response_body, response_delay_ms, signature_scheme, signing_secret, created_at, updated_at`
+	response_body, response_delay_ms, signature_scheme, signing_secret, json_schema, created_at, updated_at`
 
 func scanEndpoint(row pgx.Row, extra ...any) (Endpoint, error) {
 	var e Endpoint
 	dest := []any{&e.ID, &e.ProjectID, &e.Name, &e.Token, &e.Enabled, &e.ResponseStatus, &e.ResponseHeaders,
-		&e.ResponseBody, &e.ResponseDelayMS, &e.SignatureScheme, &e.SigningSecret, &e.CreatedAt, &e.UpdatedAt}
+		&e.ResponseBody, &e.ResponseDelayMS, &e.SignatureScheme, &e.SigningSecret, &e.JSONSchema, &e.CreatedAt, &e.UpdatedAt}
 	err := row.Scan(append(dest, extra...)...)
 	if e.ResponseHeaders == nil {
 		e.ResponseHeaders = map[string]string{}
@@ -149,4 +151,15 @@ func prefixColumns(alias, cols string) string {
 		}
 	}
 	return string(out)
+}
+
+// SetEndpointSchema stores (or, with nil, removes) the endpoint's JSON Schema.
+func (s *Store) SetEndpointSchema(ctx context.Context, projectID, id uuid.UUID, raw json.RawMessage) (Endpoint, error) {
+	var arg any
+	if raw != nil {
+		arg = []byte(raw)
+	}
+	return scanEndpoint(s.pool.QueryRow(ctx,
+		`UPDATE webhook_endpoints SET json_schema = $3::jsonb WHERE id = $1 AND project_id = $2 RETURNING `+endpointColumns,
+		id, projectID, arg))
 }

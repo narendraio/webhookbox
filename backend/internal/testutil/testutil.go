@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/webhookbox/webhookbox/backend/internal/database"
+	"github.com/narendraio/webhookbox/backend/internal/database"
 )
 
 var migrateOnce sync.Mutex

@@ -1,4 +1,4 @@
-import { Activity, LayoutGrid, RotateCcw, Settings, Webhook, type LucideIcon } from "lucide-react";
+import { Activity, BellRing, LayoutGrid, RotateCcw, Settings, Webhook, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -14,6 +14,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { href: "/endpoints", label: "Endpoints", icon: Webhook },
       { href: "/events", label: "Event History", icon: Activity },
       { href: "/replays", label: "Replays", icon: RotateCcw },
+      { href: "/alerts", label: "Alerts", icon: BellRing },
     ],
   },
   {
