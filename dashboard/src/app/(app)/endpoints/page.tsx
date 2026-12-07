@@ -1,21 +1,23 @@
 "use client";
 
-import { Button, Form, Input, Label, Modal, TextField, toast } from "@heroui/react";
+import { Button, Form, Input, Label, Modal, SearchField, TextField, toast } from "@heroui/react";
 import { Plus, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CopyButton, EmptyState, PageHeader } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import type { Endpoint, EndpointWithStats, ListResponse } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 export default function EndpointsPage() {
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const [endpoints, setEndpoints] = useState<EndpointWithStats[] | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const subscribe = useLive((s) => s.subscribe);
 
   const load = useCallback(() => {
@@ -41,6 +43,12 @@ export default function EndpointsPage() {
     [subscribe],
   );
 
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!endpoints || !q) return endpoints;
+    return endpoints.filter((e) => e.name.toLowerCase().includes(q) || e.url.toLowerCase().includes(q));
+  }, [endpoints, query]);
+
   if (!project) return null;
 
   return (
@@ -50,9 +58,11 @@ export default function EndpointsPage() {
         title="Endpoints"
         description="Each endpoint has a unique URL that records every request sent to it."
         actions={
-          <Button onPress={() => setCreateOpen(true)}>
-            <Plus className="size-4" /> New endpoint
-          </Button>
+          canEdit && (
+            <Button onPress={() => setCreateOpen(true)}>
+              <Plus className="size-4" /> New endpoint
+            </Button>
+          )
         }
       />
 
@@ -62,14 +72,37 @@ export default function EndpointsPage() {
           title="No endpoints yet"
           description="Create an endpoint to get a URL you can point any webhook provider at."
           action={
-            <Button onPress={() => setCreateOpen(true)}>
-              <Plus className="size-4" /> Create endpoint
-            </Button>
+            canEdit && (
+              <Button onPress={() => setCreateOpen(true)}>
+                <Plus className="size-4" /> Create endpoint
+              </Button>
+            )
           }
         />
       )}
 
       {endpoints && endpoints.length > 0 && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <SearchField aria-label="Filter endpoints" className="w-full max-w-xs" value={query} onChange={setQuery}>
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input placeholder="Filter by name or URL…" />
+              {query && <SearchField.ClearButton />}
+            </SearchField.Group>
+          </SearchField>
+          <span className="shrink-0 font-mono text-[11px] text-muted">
+            {visible!.length === endpoints.length ? endpoints.length : `${visible!.length} of ${endpoints.length}`} endpoints
+          </span>
+        </div>
+      )}
+
+      {visible && endpoints && endpoints.length > 0 && visible.length === 0 && (
+        <p className="rounded-lg border border-dashed border-border px-5 py-10 text-center text-sm text-muted">
+          No endpoints match &ldquo;{query.trim()}&rdquo;
+        </p>
+      )}
+
+      {visible && visible.length > 0 && (
         <div className="overflow-hidden rounded-lg border border-border bg-surface">
           <div className="hidden grid-cols-[1.2fr_2fr_90px_110px] gap-4 border-b border-border bg-surface-secondary/50 px-5 py-2 font-mono text-[10px] uppercase tracking-wider text-muted md:grid">
             <span>Name</span>
@@ -78,7 +111,7 @@ export default function EndpointsPage() {
             <span className="text-right">Last request</span>
           </div>
           <ul className="divide-y divide-border">
-            {endpoints.map((e) => (
+            {visible.map((e) => (
               <li key={e.id} className="group relative">
                 <div className="grid gap-2 px-5 py-3.5 transition-colors group-hover:bg-surface-secondary/40 md:grid-cols-[1.2fr_2fr_90px_110px] md:items-center md:gap-4">
                   <Link href={`/endpoints/${e.id}`} className="flex min-w-0 items-center gap-2.5 after:absolute after:inset-0">

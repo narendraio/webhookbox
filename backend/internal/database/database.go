@@ -12,7 +12,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
-	"github.com/webhookbox/webhookbox/backend/migrations"
+	"github.com/narendraio/webhookbox/backend/migrations"
 )
 
 // Connect opens a pgx pool and verifies connectivity, retrying briefly so

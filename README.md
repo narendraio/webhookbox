@@ -77,6 +77,35 @@ make test-integration   # adds API integration tests against Postgres
 `make test-integration` drops and recreates the `public` schema of `TEST_DATABASE_URL`;
 point it at a throwaway database.
 
+## Forward webhooks to localhost
+
+The `webhookbox` CLI streams captured webhooks to a local server, so you can work on
+your handler without exposing your machine to the internet.
+
+```bash
+go install github.com/narendraio/webhookbox/backend/cmd/webhookbox@latest   # or: make cli
+
+export WEBHOOKBOX_API_URL=http://localhost:3000   # dashboard URL (or the API URL)
+export WEBHOOKBOX_API_KEY=wbk_...                 # Settings → API keys
+
+webhookbox endpoints
+webhookbox listen --endpoint "Stripe payments" --forward http://localhost:4000/webhooks
+```
+
+Each request is replayed with its method, headers, query string and body (add
+`--preserve-path` to append the captured path). If the connection drops, the CLI
+reconnects and forwards anything captured in the meantime.
+
+## Teams and sharing
+
+- **Members:** Settings → Members. Owners invite by email as *editor* (manage endpoints,
+  rules, alerts, events) or *viewer* (read-only). Existing users are added at once; others
+  get an invitation link (valid 7 days, only for the invited email). Owners manage
+  members, API keys and project settings.
+- **Share a request:** the **Share** button in the inspector creates a read-only public
+  link (1 hour to 30 days). Authorization, cookie, token and signature headers are hidden
+  by default, and the sender IP is never shown. Links can be revoked at any time.
+
 ## API authentication
 
 - **Dashboard sessions:** `POST /api/v1/auth/login` sets an HttpOnly `wb_session` cookie.

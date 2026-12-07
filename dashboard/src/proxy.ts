@@ -15,7 +15,8 @@ export function proxy(request: NextRequest) {
 
   // Optimistic check only; the API is the source of truth for authentication.
   const hasSession = request.cookies.has("wb_session");
-  if (!hasSession && !PUBLIC_PATHS.includes(pathname)) {
+  const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith("/share/");
+  if (!hasSession && !isPublic) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
