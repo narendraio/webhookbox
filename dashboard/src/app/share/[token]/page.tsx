@@ -1,7 +1,7 @@
 "use client";
 
-import { Spinner, Tabs } from "@heroui/react";
-import { ShieldCheck } from "lucide-react";
+import { Button, Spinner, Tabs } from "@heroui/react";
+import { Check, Clock, Link2, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -36,7 +36,10 @@ export default function SharedEventPage() {
         <Link href="/">
           <Logo />
         </Link>
-        <span className="font-mono text-[11px] text-muted">Shared request · read-only</span>
+        <div className="flex items-center gap-3">
+          <span className="hidden font-mono text-[11px] text-muted sm:inline">Shared request · read-only</span>
+          {data && <CopyLinkButton />}
+        </div>
       </header>
 
       {error && (
@@ -74,8 +77,10 @@ function SharedEvent({ data }: { data: SharedResponse }) {
           <StatusBadge status={e.response_status} />
         </div>
         <p className="mt-2 font-mono text-[11px] text-muted">
-          {new Date(e.received_at).toLocaleString()} · {formatBytes(e.body_size)} · {formatDuration(e.duration_us)} · link
-          expires {formatDate(data.expires_at)}
+          {new Date(e.received_at).toLocaleString()} · {formatBytes(e.body_size)} · {formatDuration(e.duration_us)}
+        </p>
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-muted" title={formatDate(data.expires_at)}>
+          <Clock className="size-3.5" /> {expiresIn(data.expires_at)}
         </p>
         {data.redacted_headers.length > 0 && (
           <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
@@ -112,4 +117,34 @@ function SharedEvent({ data }: { data: SharedResponse }) {
       </Tabs>
     </article>
   );
+}
+
+function CopyLinkButton() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      onPress={async () => {
+        await navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <Check className="size-3.5 text-success" /> : <Link2 className="size-3.5" />}
+      {copied ? "Copied" : "Copy link"}
+    </Button>
+  );
+}
+
+/** "Link expires in 3 days" style label for the share expiry. */
+function expiresIn(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (ms <= 0) return "Link has expired";
+  const mins = Math.round(ms / 60_000);
+  if (mins < 60) return `Link expires in ${mins} minute${mins === 1 ? "" : "s"}`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `Link expires in ${hours} hour${hours === 1 ? "" : "s"}`;
+  const days = Math.round(hours / 24);
+  return `Link expires in ${days} days`;
 }
