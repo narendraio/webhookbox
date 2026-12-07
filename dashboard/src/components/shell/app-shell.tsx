@@ -8,6 +8,7 @@ import { useLive } from "@/stores/live";
 import { useSession } from "@/stores/session";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+import { UnreadTitle } from "./unread-title";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -63,6 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
+      <UnreadTitle />
       <Sidebar className="hidden md:flex" />
       {mobileNavOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
