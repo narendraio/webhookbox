@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { api, ApiError } from "@/lib/api";
-import type { MeResponse, Project, User } from "@/lib/types";
+import type { MeResponse, Project, ProjectRole, User } from "@/lib/types";
 
 const PROJECT_KEY = "wb.currentProject";
 
@@ -78,9 +78,10 @@ export const useSession = create<SessionState>((set, get) => {
 
     upsertProject: (project) =>
       set((s) => {
-        const exists = s.projects.some((p) => p.id === project.id);
+        const existing = s.projects.find((p) => p.id === project.id);
+        const merged = { ...project, role: project.role ?? existing?.role };
         return {
-          projects: exists ? s.projects.map((p) => (p.id === project.id ? project : p)) : [...s.projects, project],
+          projects: existing ? s.projects.map((p) => (p.id === project.id ? merged : p)) : [...s.projects, merged],
         };
       }),
 
@@ -97,4 +98,14 @@ export const useSession = create<SessionState>((set, get) => {
 
 export function useCurrentProject(): Project | null {
   return useSession((s) => s.projects.find((p) => p.id === s.currentProjectId) ?? null);
+}
+
+const RANK: Record<ProjectRole, number> = { viewer: 1, editor: 2, owner: 3 };
+
+/** Whether the current user has at least `min` role in the current project. */
+export function useCan(min: ProjectRole): boolean {
+  return useSession((s) => {
+    const role = s.projects.find((p) => p.id === s.currentProjectId)?.role ?? "viewer";
+    return RANK[role] >= RANK[min];
+  });
 }
