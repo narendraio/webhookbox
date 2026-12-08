@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LiveDot, MethodBadge, StatusBadge } from "@/components/badges";
 import { ActivityChart } from "@/components/overview/activity-chart";
-import { PageHeader } from "@/components/ui";
+import { CopyButton, PageHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
-import type { EventSummary, Paginated, ProjectStats } from "@/lib/types";
+import type { EndpointWithStats, EventSummary, ListResponse, Paginated, ProjectStats } from "@/lib/types";
 import { useLive } from "@/stores/live";
 import { useCurrentProject, useSession } from "@/stores/session";
 
@@ -25,11 +25,16 @@ export default function OverviewPage() {
   const subscribe = useLive((s) => s.subscribe);
   const [stats, setStats] = useState<ProjectStats | null>(null);
   const [recent, setRecent] = useState<EventSummary[]>([]);
+  const [endpoints, setEndpoints] = useState<EndpointWithStats[]>([]);
 
   const load = useCallback(() => {
     if (!project) return;
     api<ProjectStats>(`/projects/${project.id}/stats`).then(setStats, () => undefined);
     api<Paginated<EventSummary>>(`/projects/${project.id}/events?per_page=8`).then((r) => setRecent(r.data), () => undefined);
+    api<ListResponse<EndpointWithStats>>(`/projects/${project.id}/endpoints`).then(
+      (r) => setEndpoints(r.data),
+      () => undefined,
+    );
   }, [project]);
 
   useEffect(load, [load]);
@@ -39,6 +44,11 @@ export default function OverviewPage() {
         if (m.type !== "event.created") return;
         const ev = m.data as EventSummary;
         setRecent((r) => [ev, ...r.filter((e) => e.id !== ev.id)].slice(0, 8));
+        setEndpoints((list) =>
+          list.map((e) =>
+            e.id === ev.endpoint_id ? { ...e, event_count: e.event_count + 1, last_event_at: ev.received_at } : e,
+          ),
+        );
         setStats((s) =>
           s && {
             ...s,
@@ -59,7 +69,7 @@ export default function OverviewPage() {
     <>
       <PageHeader
         eyebrow="Overview"
-        title={`Good to see you${user?.name ? `, ${user.name.split(" ")[0]}` : ""}`}
+        title={`${greeting()}${user?.name ? `, ${user.name.split(" ")[0]}` : ""}`}
         description={project ? `Activity in ${project.name}.` : undefined}
         actions={<LiveDot status={liveStatus} />}
       />
@@ -110,6 +120,8 @@ export default function OverviewPage() {
         </section>
       </div>
 
+      {endpoints.length > 0 && <EndpointsCard endpoints={endpoints} />}
+
       {isNew && (
         <section className="mt-6 rounded-lg border border-border bg-surface">
           <h2 className="border-b border-border px-5 py-3 text-sm font-semibold">Getting started</h2>
@@ -127,6 +139,48 @@ export default function OverviewPage() {
         </section>
       )}
     </>
+  );
+}
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 5) return "Working late";
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+/** Most recently active endpoints, with their URL one click away. */
+function EndpointsCard({ endpoints }: { endpoints: EndpointWithStats[] }) {
+  const top = [...endpoints]
+    .sort((a, b) => (b.last_event_at ?? "").localeCompare(a.last_event_at ?? "") || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  return (
+    <section className="mt-6 overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+        <h2 className="text-sm font-semibold">Your endpoints</h2>
+        <Link href="/endpoints" className="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground">
+          All endpoints <ArrowUpRight className="size-3.5" />
+        </Link>
+      </div>
+      <ul className="divide-y divide-border">
+        {top.map((e) => (
+          <li key={e.id} className="grid items-center gap-x-4 gap-y-1 px-5 py-2.5 md:grid-cols-[1fr_2fr_auto]">
+            <Link href={`/endpoints/${e.id}`} className="flex min-w-0 items-center gap-2.5 hover:underline">
+              <span className={`size-2 shrink-0 rounded-full ${e.enabled ? "bg-success" : "bg-surface-tertiary"}`} />
+              <span className="truncate text-[13px] font-medium">{e.name}</span>
+            </Link>
+            <span className="flex min-w-0 items-center gap-1">
+              <code className="truncate text-xs text-muted">{e.url}</code>
+              <CopyButton value={e.url} label="Copy URL" />
+            </span>
+            <span className="font-mono text-[11px] text-muted md:text-right">
+              {e.event_count.toLocaleString()} req · {e.last_event_at ? timeAgo(e.last_event_at) : "never"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
