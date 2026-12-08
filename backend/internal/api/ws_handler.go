@@ -31,8 +31,8 @@ func (s *Server) ws(c *gin.Context) {
 		if p.APIKey != nil {
 			return p.APIKey.ProjectID == projectID
 		}
-		project, err := s.store.GetProject(ctx, projectID)
-		return err == nil && project.OwnerID == p.User.ID
+		_, err := s.store.ProjectRole(ctx, projectID, p.User.ID)
+		return err == nil
 	}
 	// The request context ends when the handler returns, so use a detached one.
 	s.hub.Serve(context.WithoutCancel(c.Request.Context()), conn, access)

@@ -84,3 +84,51 @@ Legend: `[x]` done · `[ ]` to do
 - [ ] README: features, quick start, configuration, self-hosting, development, testing
 - [ ] Production notes (TLS/reverse proxy, backups, scaling)
 - [ ] `docker compose up -d` end-to-end verification
+
+## Feature: Forward webhooks to localhost (CLI)
+
+- [x] `webhookbox` CLI (`backend/cmd/webhookbox`): `listen`, `endpoints`
+- [x] API-key auth over REST and WebSocket (direct API URL or dashboard URL)
+- [x] Replays method, headers (minus hop-by-hop), query and body; optional `--preserve-path`
+- [x] Reconnect with backoff and catch-up of events missed while disconnected; de-duplication
+- [x] Module path matches the repository so `go install` works
+- [x] Dashboard "Forward to localhost" snippet, README section, `make cli`
+
+## Feature: Conditional response rules
+
+- [x] `endpoint_rules` table (ordered), per-endpoint request counter, matched rule recorded on events
+- [x] Conditions on method, path, header, query param, raw body and JSON field (dot path); match all/any
+- [x] Operators: equals, not equals, contains, not contains, starts with, regex (RE2), exists, not exists
+- [x] Triggers: every Nth request, percentage of requests
+- [x] First matching enabled rule decides status, headers, body and delay; default response otherwise
+- [x] `GET/PUT /endpoints/:id/rules` with validation and limits (20 rules, 10 conditions)
+- [x] Rules tab editor; matched rule shown in request list and inspector
+- [x] Tests: engine unit tests, ingest integration (JSON rule, fallback, every Nth), API validation and isolation
+
+## Feature: Alerts and silence monitor
+
+- [x] `alert_rules` + `alert_deliveries` tables (last 50 deliveries per alert)
+- [x] Triggers: any request, 4xx/5xx responses, no requests for N minutes (+ "resumed" notice)
+- [x] Scope: whole project or one endpoint; cooldown batches matching requests
+- [x] Channels: Slack, Discord, generic JSON webhook, email (SMTP, optional)
+- [x] Worker evaluates every `ALERT_INTERVAL`; row locks (`FOR NO KEY UPDATE SKIP LOCKED`) for multiple workers
+- [x] SSRF-safe outbound client (`internal/netguard`): blocks private/loopback/metadata IPs at dial time, no redirects
+- [x] API: CRUD, "send test", delivery history; Alerts page in the dashboard
+
+## Feature: Payload validation and side-by-side diff
+
+- [x] Optional JSON Schema per endpoint (`PUT /endpoints/:id/schema`); remote/file `$ref`s refused
+- [x] Ingest validates bodies, stores `schema_valid` + up to 20 issues; invalid requests are still captured
+- [x] Events filter `schema=invalid`; list badge; inspector Validation tab
+- [x] Schema tab with editor and "Generate from latest request" (schema inference)
+- [x] Compare dialog: diff two requests from the same endpoint (canonical JSON body line diff + headers)
+
+## Feature: Teams and shareable event links
+
+- [x] `project_members` (owner / editor / viewer), backfilled from existing owners
+- [x] Role checks on every project route; API keys act as editors; WebSocket access by membership
+- [x] Invite by email: existing users added directly, others via a 7-day link bound to their email
+- [x] Change roles, remove members, leave a project; a project always keeps an owner
+- [x] `event_shares`: hashed tokens, expiry, revoke; public `GET /api/v1/shared/:token` (rate limited)
+- [x] Sensitive headers redacted by default; source IP never exposed
+- [x] Dashboard: Members section, invite accept page, Share dialog, public `/share/:token` page, read-only UI for viewers

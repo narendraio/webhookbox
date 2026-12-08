@@ -1,5 +1,5 @@
 # Common development tasks. Run `make help` for a list.
-.PHONY: help up down logs build test test-go test-integration lint
+.PHONY: help up down logs build cli test test-go test-integration lint
 
 TEST_DATABASE_URL ?= postgres://localhost:5432/webhookbox_test?sslmode=disable
 
@@ -18,6 +18,9 @@ logs: ## Follow logs from all services
 build: ## Build Go binaries and the dashboard
 	cd backend && go build -o bin/ ./cmd/...
 	cd dashboard && npm run build
+
+cli: ## Build the webhookbox CLI into backend/bin/
+	cd backend && go build -o bin/webhookbox ./cmd/webhookbox
 
 test: test-go lint ## Run unit tests and linters
 

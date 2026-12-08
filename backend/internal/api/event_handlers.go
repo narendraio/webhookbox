@@ -11,8 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/webhookbox/webhookbox/backend/internal/httpx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/httpx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
 )
 
 // eventJSON exposes the body both as base64 (always) and as text when it is valid UTF-8.
@@ -83,6 +83,13 @@ func parseEventFilter(c *gin.Context) (store.EventFilter, string) {
 			}
 			*p.dst = &t
 		}
+	}
+	switch c.Query("schema") {
+	case "":
+	case "invalid":
+		f.SchemaInvalid = true
+	default:
+		return f, `schema filter must be "invalid"`
 	}
 	if len(f.Query) > 200 {
 		return f, "q must be at most 200 characters"
