@@ -16,6 +16,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [password, setPassword] = useState("");
 
   const isLogin = mode === "login";
 
@@ -89,6 +90,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           isRequired
           minLength={isLogin ? undefined : 8}
           maxLength={72}
+          value={password}
+          onChange={setPassword}
         >
           <Label>Password</Label>
           <InputGroup>
@@ -112,6 +115,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </InputGroup.Suffix>
           </InputGroup>
           <FieldError />
+          {!isLogin && password && <PasswordStrength password={password} />}
         </TextField>
 
         <Button type="submit" size="lg" fullWidth isPending={pending} className="mt-2 font-semibold">
@@ -129,6 +133,43 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {isLogin ? "Sign up" : "Sign in"}
         </Link>
       </p>
+    </div>
+  );
+}
+
+const LEVELS = [
+  { label: "Too short", bar: "bg-danger", text: "text-danger" },
+  { label: "Weak", bar: "bg-danger", text: "text-danger" },
+  { label: "Fair", bar: "bg-warning", text: "text-warning" },
+  { label: "Good", bar: "bg-success", text: "text-success" },
+  { label: "Strong", bar: "bg-success", text: "text-success" },
+];
+
+/** Rough strength score 0–4 from length and character variety. */
+function scorePassword(pw: string): number {
+  if (pw.length < 8) return 0;
+  const variety = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
+  let score = 1;
+  if (pw.length >= 12) score++;
+  if (variety >= 3) score++;
+  if (pw.length >= 16 || (pw.length >= 12 && variety === 4)) score++;
+  return Math.min(score, 4);
+}
+
+function PasswordStrength({ password }: { password: string }) {
+  const score = scorePassword(password);
+  const level = LEVELS[score];
+  return (
+    <div className="mt-2 flex items-center gap-3" aria-live="polite">
+      <div className="grid flex-1 grid-cols-4 gap-1">
+        {[1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={`h-1 rounded-full transition-colors ${i <= Math.max(score, 1) ? level.bar : "bg-surface-tertiary"}`}
+          />
+        ))}
+      </div>
+      <span className={`w-16 text-right text-xs ${level.text}`}>{level.label}</span>
     </div>
   );
 }
