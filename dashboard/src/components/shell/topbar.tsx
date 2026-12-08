@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCurrentProject } from "@/stores/session";
 import { currentNavItem } from "./nav";
+import { Shortcuts } from "./shortcuts";
 
 export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
   const router = useRouter();
@@ -72,6 +73,7 @@ export function Topbar({ onOpenNav }: { onOpenNav: () => void }) {
         >
           <BookOpen className="size-4" strokeWidth={1.75} />
         </a>
+        <Shortcuts />
         <ThemeToggle />
       </div>
     </header>
