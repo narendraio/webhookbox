@@ -39,14 +39,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-surface/80 p-8 shadow-[0_24px_60px_-32px_rgb(0_0_0/0.22)] dark:shadow-[0_24px_80px_-24px_rgb(0_0_0/0.5)] backdrop-blur-xl sm:p-10">
-      <div className="flex flex-col items-center text-center">
-        <LogoMark />
-        <h1 className="mt-6 text-[22px] font-semibold tracking-tight">
-          {isLogin ? "Welcome back" : "Create your account"}
-        </h1>
-        <p className="mt-1.5 text-sm text-muted">
-          {isLogin ? "Sign in to WebhookBox to continue" : "Start capturing webhooks in under a minute"}
+    <div>
+      <div>
+        <h1 className="text-[28px] font-semibold tracking-tight">{isLogin ? "Welcome back" : "Create your account"}</h1>
+        <p className="mt-2 text-sm text-muted">
+          {isLogin ? "Sign in to your WebhookBox workspace." : "Start capturing webhooks in under a minute."}
         </p>
       </div>
 
@@ -118,21 +115,24 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           {!isLogin && password && <PasswordStrength password={password} />}
         </TextField>
 
-        <Button type="submit" size="lg" fullWidth isPending={pending} className="mt-2 font-semibold">
+        <Button type="submit" size="lg" fullWidth isPending={pending} className="mt-3 font-semibold">
           {isLogin ? "Sign in" : "Create account"}
           {!pending && <ArrowRight className="size-4" />}
         </Button>
       </Form>
 
-      <p className="mt-7 text-center text-sm text-muted">
-        {isLogin ? "Don't have an account? " : "Already have an account? "}
-        <Link
-          className="font-medium text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-accent"
-          href={isLogin ? "/register" : "/login"}
-        >
-          {isLogin ? "Sign up" : "Sign in"}
-        </Link>
-      </p>
+      <div className="my-7 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted">
+        <span className="h-px flex-1 bg-border" />
+        {isLogin ? "New here?" : "Have an account?"}
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <Link
+        href={isLogin ? "/register" : "/login"}
+        className="flex h-11 w-full items-center justify-center rounded-lg border border-border bg-surface text-sm font-medium transition-colors hover:border-accent/50 hover:bg-surface-secondary"
+      >
+        {isLogin ? "Create a free account" : "Sign in instead"}
+      </Link>
     </div>
   );
 }
@@ -171,17 +171,5 @@ function PasswordStrength({ password }: { password: string }) {
       </div>
       <span className={`w-16 text-right text-xs ${level.text}`}>{level.label}</span>
     </div>
-  );
-}
-
-function LogoMark() {
-  return (
-    <span className="relative grid size-12 place-items-center rounded-xl border border-border bg-background shadow-[inset_0_1px_0_0_rgb(255_255_255/0.06)]">
-      <svg viewBox="0 0 16 16" className="size-5" fill="none" aria-hidden>
-        <path d="M2.5 4.5h7M2.5 8h11M2.5 11.5h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-      <span className="absolute -right-1 -top-1 size-3 rounded-full bg-accent ring-[3px] ring-surface" />
-      <span className="sr-only">WebhookBox</span>
-    </span>
   );
 }
