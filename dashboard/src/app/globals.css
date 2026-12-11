@@ -142,3 +142,21 @@ kbd,
     background-color: transparent;
   }
 }
+
+/* Endless request stream on the sign-in showcase. */
+@keyframes auth-stream {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+.auth-stream {
+  animation: auth-stream 28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-stream {
+    animation: none;
+  }
+}

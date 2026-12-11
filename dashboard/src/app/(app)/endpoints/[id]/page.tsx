@@ -8,13 +8,15 @@ import { useCallback, useEffect, useState } from "react";
 import { LiveDot } from "@/components/badges";
 import { IntegrateTab } from "@/components/endpoints/integrate-tab";
 import { ResponseSettings } from "@/components/endpoints/response-settings";
+import { RulesEditor } from "@/components/endpoints/rules-editor";
+import { SchemaEditor } from "@/components/endpoints/schema-editor";
 import { EventInspector } from "@/components/events/event-inspector";
 import { EventList } from "@/components/events/event-list";
 import { CopyButton, EmptyState } from "@/components/ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import type { Endpoint, EventSummary, Paginated } from "@/lib/types";
 import { useLive } from "@/stores/live";
-import { useCurrentProject } from "@/stores/session";
+import { useCan, useCurrentProject } from "@/stores/session";
 
 const PAGE_SIZE = 50;
 
@@ -22,6 +24,7 @@ export default function EndpointDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const project = useCurrentProject();
+  const canEdit = useCan("editor");
   const [endpoint, setEndpoint] = useState<Endpoint | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -82,7 +85,10 @@ export default function EndpointDetailPage() {
           <h1 className="truncate text-[26px] font-semibold tracking-tight">{endpoint.name}</h1>
           <LiveDotForProject />
         </div>
-        <div className="flex items-center gap-3">
+        {!canEdit && (
+          <span className="rounded-md border border-border px-2 py-1 font-mono text-[11px] text-muted">read-only</span>
+        )}
+        {canEdit && <div className="flex items-center gap-3">
           <Switch isSelected={endpoint.enabled} onChange={(v) => update({ enabled: v })} size="sm">
             <Switch.Content>
               <Switch.Control>
@@ -117,7 +123,7 @@ export default function EndpointDetailPage() {
               </AlertDialog.Container>
             </AlertDialog.Backdrop>
           </AlertDialog>
-        </div>
+        </div>}
       </div>
 
       <UrlBar endpoint={endpoint} />
@@ -133,6 +139,14 @@ export default function EndpointDetailPage() {
               Response
               <Tabs.Indicator />
             </Tabs.Tab>
+            <Tabs.Tab id="rules">
+              Rules
+              <Tabs.Indicator />
+            </Tabs.Tab>
+            <Tabs.Tab id="schema">
+              Schema
+              <Tabs.Indicator />
+            </Tabs.Tab>
             <Tabs.Tab id="integrate">
               Integrate
               <Tabs.Indicator />
@@ -144,6 +158,12 @@ export default function EndpointDetailPage() {
         </Tabs.Panel>
         <Tabs.Panel id="response" className="pt-5">
           <ResponseSettings endpoint={endpoint} onSave={update} />
+        </Tabs.Panel>
+        <Tabs.Panel id="rules" className="pt-5">
+          <RulesEditor projectId={project.id} endpoint={endpoint} />
+        </Tabs.Panel>
+        <Tabs.Panel id="schema" className="pt-5">
+          <SchemaEditor projectId={project.id} endpoint={endpoint} onChange={setEndpoint} />
         </Tabs.Panel>
         <Tabs.Panel id="integrate" className="pt-5">
           <IntegrateTab endpoint={endpoint} />

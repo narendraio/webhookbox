@@ -16,10 +16,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/webhookbox/webhookbox/backend/internal/config"
-	"github.com/webhookbox/webhookbox/backend/internal/redisx"
-	"github.com/webhookbox/webhookbox/backend/internal/store"
-	"github.com/webhookbox/webhookbox/backend/internal/testutil"
+	"github.com/narendraio/webhookbox/backend/internal/config"
+	"github.com/narendraio/webhookbox/backend/internal/redisx"
+	"github.com/narendraio/webhookbox/backend/internal/store"
+	"github.com/narendraio/webhookbox/backend/internal/testutil"
 )
 
 const testOrigin = "http://dashboard.test"
@@ -349,5 +349,185 @@ func TestEndpointsAndEvents(t *testing.T) {
 
 	if status, _ := e.do(c, "DELETE", base+"/endpoints/"+epID, nil, nil); status != http.StatusNoContent {
 		t.Errorf("delete endpoint: %d", status)
+	}
+}
+
+func TestRulesAPI(t *testing.T) {
+	e := newTestEnv(t)
+	c := e.client()
+	_, projectID := e.register(c, "rules@example.com")
+	base := "/api/v1/projects/" + projectID
+	_, ep := e.do(c, "POST", base+"/endpoints", map[string]string{"name": "R"}, nil)
+	path := base + "/endpoints/" + ep["id"].(string) + "/rules"
+
+	valid := map[string]any{"rules": []map[string]any{{
+		"name": "Fail POSTs", "enabled": true, "conditions": []map[string]string{{"field": "method", "op": "equals", "value": "post"}},
+		"response_status": 500,
+	}}}
+	status, body := e.do(c, "PUT", path, valid, nil)
+	if status != http.StatusOK {
+		t.Fatalf("put rules: %d %v", status, body)
+	}
+	saved := body["data"].([]any)[0].(map[string]any)
+	if saved["match_mode"] != "all" || saved["conditions"].([]any)[0].(map[string]any)["value"] != "POST" {
+		t.Errorf("normalisation: %v", saved)
+	}
+	if status, body := e.do(c, "GET", path, nil, nil); status != http.StatusOK || len(body["data"].([]any)) != 1 {
+		t.Errorf("get rules: %d %v", status, body)
+	}
+	invalid := map[string]any{"rules": []map[string]any{{"name": "x", "response_status": 500}}}
+	if status, _ := e.do(c, "PUT", path, invalid, nil); status != http.StatusBadRequest {
+		t.Errorf("rule without trigger accepted: %d", status)
+	}
+	other := e.client()
+	_, otherProject := e.register(other, "rules2@example.com")
+	if status, _ := e.do(other, "PUT", "/api/v1/projects/"+otherProject+"/endpoints/"+ep["id"].(string)+"/rules", valid, nil); status != http.StatusNotFound {
+		t.Errorf("cross-project rules write: %d", status)
+	}
+	if status, body := e.do(c, "PUT", path, map[string]any{"rules": []any{}}, nil); status != http.StatusOK || len(body["data"].([]any)) != 0 {
+		t.Errorf("clear rules: %d %v", status, body)
+	}
+}
+
+func TestAlertsAPI(t *testing.T) {
+	e := newTestEnv(t)
+	c := e.client()
+	_, projectID := e.register(c, "alertsapi@example.com")
+	base := "/api/v1/projects/" + projectID + "/alerts"
+
+	cases := []struct {
+		body map[string]any
+		want int
+	}{
+		{map[string]any{"name": "a", "trigger": "event", "channel": "slack", "target": "https://hooks.slack.com/x"}, http.StatusCreated},
+		{map[string]any{"name": "b", "trigger": "status_class", "status_class": 5, "channel": "webhook", "target": "https://example.com"}, http.StatusCreated},
+		{map[string]any{"name": "c", "trigger": "silence", "silence_minutes": 30, "channel": "email", "target": "ops@example.com"}, http.StatusCreated},
+		{map[string]any{"name": "d", "trigger": "status_class", "channel": "slack", "target": "https://x.io"}, http.StatusBadRequest},
+		{map[string]any{"name": "e", "trigger": "event", "channel": "slack", "target": "ftp://x"}, http.StatusBadRequest},
+		{map[string]any{"name": "f", "trigger": "event", "channel": "email", "target": "not-an-email"}, http.StatusBadRequest},
+		{map[string]any{"name": "g", "trigger": "event", "channel": "sms", "target": "1"}, http.StatusBadRequest},
+		{map[string]any{"name": "h", "trigger": "event", "channel": "slack", "target": "https://x.io", "endpoint_id": uuid.NewString()}, http.StatusBadRequest},
+	}
+	var firstID string
+	for i, tc := range cases {
+		status, body := e.do(c, "POST", base, tc.body, nil)
+		if status != tc.want {
+			t.Errorf("case %d: %d %v", i, status, body)
+		}
+		if i == 0 {
+			firstID = body["id"].(string)
+		}
+	}
+	_, list := e.do(c, "GET", base, nil, nil)
+	if len(list["data"].([]any)) != 3 || list["email_available"] != false {
+		t.Errorf("list: %v", list)
+	}
+
+	// Loopback targets are blocked by the SSRF guard, and the attempt is recorded.
+	status, _ := e.do(c, "PUT", base+"/"+firstID,
+		map[string]any{"name": "a", "trigger": "event", "channel": "webhook", "target": "http://127.0.0.1:9/hook"}, nil)
+	if status != http.StatusOK {
+		t.Fatalf("update: %d", status)
+	}
+	status, res := e.do(c, "POST", base+"/"+firstID+"/test", nil, nil)
+	if status != http.StatusOK || res["success"] != false || !strings.Contains(res["error"].(string), "private") {
+		t.Errorf("test to loopback: %d %v", status, res)
+	}
+	_, deliveries := e.do(c, "GET", base+"/"+firstID+"/deliveries", nil, nil)
+	if len(deliveries["data"].([]any)) != 1 {
+		t.Errorf("deliveries: %v", deliveries)
+	}
+
+	other := e.client()
+	_, otherProject := e.register(other, "alertsapi2@example.com")
+	if status, _ := e.do(other, "DELETE", "/api/v1/projects/"+otherProject+"/alerts/"+firstID, nil, nil); status != http.StatusNotFound {
+		t.Errorf("cross-project delete: %d", status)
+	}
+	if status, _ := e.do(c, "DELETE", base+"/"+firstID, nil, nil); status != http.StatusNoContent {
+		t.Errorf("delete: %d", status)
+	}
+}
+
+func TestTeamsAndSharing(t *testing.T) {
+	e := newTestEnv(t)
+	owner, viewer := e.client(), e.client()
+	_, projectID := e.register(owner, "owner@example.com")
+	e.register(viewer, "viewer@example.com")
+	base := "/api/v1/projects/" + projectID
+
+	// Existing users are added directly.
+	status, res := e.do(owner, "POST", base+"/members", map[string]string{"email": "viewer@example.com", "role": "viewer"}, nil)
+	if status != http.StatusCreated || res["added"] != true {
+		t.Fatalf("add viewer: %d %v", status, res)
+	}
+	if status, _ := e.do(viewer, "GET", base+"/endpoints", nil, nil); status != http.StatusOK {
+		t.Errorf("viewer read: %d", status)
+	}
+	if status, _ := e.do(viewer, "POST", base+"/endpoints", map[string]string{"name": "x"}, nil); status != http.StatusForbidden {
+		t.Errorf("viewer write: %d", status)
+	}
+	if status, _ := e.do(viewer, "GET", base+"/api-keys", nil, nil); status != http.StatusForbidden {
+		t.Errorf("viewer api keys: %d", status)
+	}
+
+	// Unknown emails get an invitation link that only that email can accept.
+	status, res = e.do(owner, "POST", base+"/members", map[string]string{"email": "new@example.com", "role": "editor"}, nil)
+	if status != http.StatusCreated || res["added"] != false {
+		t.Fatalf("invite: %d %v", status, res)
+	}
+	token := strings.TrimPrefix(res["invite_url"].(string), testOrigin+"/invite/")
+	if status, _ := e.do(viewer, "POST", "/api/v1/invitations/"+token+"/accept", nil, nil); status != http.StatusNotFound {
+		t.Errorf("wrong user accepted invitation: %d", status)
+	}
+	invitee := e.client()
+	e.register(invitee, "new@example.com")
+	if status, res := e.do(invitee, "POST", "/api/v1/invitations/"+token+"/accept", nil, nil); status != http.StatusOK {
+		t.Fatalf("accept: %d %v", status, res)
+	}
+	if status, _ := e.do(invitee, "POST", base+"/endpoints", map[string]string{"name": "by editor"}, nil); status != http.StatusCreated {
+		t.Errorf("editor write: %d", status)
+	}
+
+	// The last owner cannot leave or be demoted.
+	_, me := e.do(owner, "GET", "/api/v1/auth/me", nil, nil)
+	ownerID := me["user"].(map[string]any)["id"].(string)
+	if status, _ := e.do(owner, "PATCH", base+"/members/"+ownerID, map[string]string{"role": "viewer"}, nil); status != http.StatusConflict {
+		t.Errorf("demote last owner: %d", status)
+	}
+
+	// Share links: public, redacted, revocable.
+	pid, _ := uuid.Parse(projectID)
+	_, ep := e.do(owner, "POST", base+"/endpoints", map[string]string{"name": "S"}, nil)
+	eid, _ := uuid.Parse(ep["id"].(string))
+	ev := &store.Event{EndpointID: eid, ProjectID: pid, Method: "POST", Path: "/", Query: map[string][]string{},
+		Headers: map[string][]string{"Authorization": {"Bearer secret"}, "Stripe-Signature": {"v1=x"}, "X-Ok": {"1"}},
+		Body: []byte("{}"), SourceIP: "203.0.113.9", ResponseStatus: 200, ReceivedAt: time.Now()}
+	if err := e.st.InsertEvent(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.do(viewer, "POST", base+"/events/"+ev.ID.String()+"/shares", map[string]int{"expires_in_hours": 24}, nil); status != http.StatusForbidden {
+		t.Errorf("viewer share: %d", status)
+	}
+	status, res = e.do(owner, "POST", base+"/events/"+ev.ID.String()+"/shares", map[string]int{"expires_in_hours": 24}, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("share: %d %v", status, res)
+	}
+	shareToken := strings.TrimPrefix(res["url"].(string), testOrigin+"/share/")
+	shareID := res["share"].(map[string]any)["id"].(string)
+
+	status, pub := e.do(&http.Client{}, "GET", "/api/v1/shared/"+shareToken, nil, nil)
+	if status != http.StatusOK {
+		t.Fatalf("public share: %d %v", status, pub)
+	}
+	pe := pub["event"].(map[string]any)
+	hdr := pe["headers"].(map[string]any)
+	if pe["source_ip"] != "" || hdr["Authorization"].([]any)[0] != "[redacted]" || hdr["Stripe-Signature"].([]any)[0] != "[redacted]" || hdr["X-Ok"].([]any)[0] != "1" {
+		t.Errorf("redaction: %v", pe)
+	}
+	if status, _ := e.do(owner, "DELETE", base+"/shares/"+shareID, nil, nil); status != http.StatusNoContent {
+		t.Errorf("revoke share: %d", status)
+	}
+	if status, _ := e.do(&http.Client{}, "GET", "/api/v1/shared/"+shareToken, nil, nil); status != http.StatusNotFound {
+		t.Errorf("revoked share still public: %d", status)
 	}
 }

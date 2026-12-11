@@ -13,6 +13,7 @@ type Project struct {
 	ID        uuid.UUID `json:"id"`
 	OwnerID   uuid.UUID `json:"owner_id"`
 	Name      string    `json:"name"`
+	Role      string    `json:"role,omitempty"` // the caller's role, when listed for a user
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -38,8 +39,13 @@ func createProject(ctx context.Context, tx pgx.Tx, ownerID uuid.UUID, name strin
 	if err != nil {
 		return p, err
 	}
+	if _, err = tx.Exec(ctx,
+		`INSERT INTO project_settings (project_id, retention_days) VALUES ($1, $2)`, p.ID, retentionDays); err != nil {
+		return p, err
+	}
 	_, err = tx.Exec(ctx,
-		`INSERT INTO project_settings (project_id, retention_days) VALUES ($1, $2)`, p.ID, retentionDays)
+		`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, 'owner')`, p.ID, ownerID)
+	p.Role = RoleOwner
 	return p, err
 }
 
@@ -54,14 +60,20 @@ func (s *Store) CreateProject(ctx context.Context, ownerID uuid.UUID, name strin
 	return p, mapErr(err)
 }
 
-// ListProjects returns the projects owned by ownerID, oldest first.
-func (s *Store) ListProjects(ctx context.Context, ownerID uuid.UUID) ([]Project, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT `+projectColumns+` FROM projects WHERE owner_id = $1 ORDER BY created_at, id`, ownerID)
+// ListProjects returns the projects userID is a member of, with their role, oldest first.
+func (s *Store) ListProjects(ctx context.Context, userID uuid.UUID) ([]Project, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.id, p.owner_id, p.name, p.created_at, p.updated_at, m.role
+		FROM projects p JOIN project_members m ON m.project_id = p.id
+		WHERE m.user_id = $1 ORDER BY p.created_at, p.id`, userID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Project, error) { return scanProject(r) })
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Project, error) {
+		var p Project
+		err := r.Scan(&p.ID, &p.OwnerID, &p.Name, &p.CreatedAt, &p.UpdatedAt, &p.Role)
+		return p, err
+	})
 }
 
 // GetProject returns a project by id.

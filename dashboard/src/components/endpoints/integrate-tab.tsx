@@ -23,6 +23,11 @@ export function IntegrateTab({ endpoint }: { endpoint: Endpoint }) {
   return (
     <div className="grid gap-5">
       <Snippet
+        title="Forward to localhost"
+        description="Stream this endpoint's webhooks to your machine with the WebhookBox CLI. Create an API key under Settings first."
+        code={`go install github.com/narendraio/webhookbox/backend/cmd/webhookbox@latest\n\nexport WEBHOOKBOX_API_URL=${typeof window === "undefined" ? "http://localhost:8080" : window.location.origin}\nexport WEBHOOKBOX_API_KEY=wbk_...\nwebhookbox listen --endpoint "${endpoint.name}" --forward http://localhost:4000/webhooks`}
+      />
+      <Snippet
         title="cURL — JSON"
         description="Send a JSON payload."
         code={`curl -X POST "${url}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"event":"order.paid","order_id":"ord_123","amount":4200}'`}

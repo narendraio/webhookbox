@@ -16,6 +16,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [password, setPassword] = useState("");
 
   const isLogin = mode === "login";
 
@@ -38,14 +39,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-surface/80 p-8 shadow-[0_24px_60px_-32px_rgb(0_0_0/0.22)] dark:shadow-[0_24px_80px_-24px_rgb(0_0_0/0.5)] backdrop-blur-xl sm:p-10">
-      <div className="flex flex-col items-center text-center">
-        <LogoMark />
-        <h1 className="mt-6 text-[22px] font-semibold tracking-tight">
-          {isLogin ? "Welcome back" : "Create your account"}
-        </h1>
-        <p className="mt-1.5 text-sm text-muted">
-          {isLogin ? "Sign in to WebhookBox to continue" : "Start capturing webhooks in under a minute"}
+    <div>
+      <div>
+        <h1 className="text-[28px] font-semibold tracking-tight">{isLogin ? "Welcome back" : "Create your account"}</h1>
+        <p className="mt-2 text-sm text-muted">
+          {isLogin ? "Sign in to your WebhookBox workspace." : "Start capturing webhooks in under a minute."}
         </p>
       </div>
 
@@ -89,6 +87,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           isRequired
           minLength={isLogin ? undefined : 8}
           maxLength={72}
+          value={password}
+          onChange={setPassword}
         >
           <Label>Password</Label>
           <InputGroup>
@@ -112,35 +112,64 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </InputGroup.Suffix>
           </InputGroup>
           <FieldError />
+          {!isLogin && password && <PasswordStrength password={password} />}
         </TextField>
 
-        <Button type="submit" size="lg" fullWidth isPending={pending} className="mt-2 font-semibold">
+        <Button type="submit" size="lg" fullWidth isPending={pending} className="mt-3 font-semibold">
           {isLogin ? "Sign in" : "Create account"}
           {!pending && <ArrowRight className="size-4" />}
         </Button>
       </Form>
 
-      <p className="mt-7 text-center text-sm text-muted">
-        {isLogin ? "Don't have an account? " : "Already have an account? "}
-        <Link
-          className="font-medium text-foreground underline decoration-border underline-offset-4 transition-colors hover:decoration-accent"
-          href={isLogin ? "/register" : "/login"}
-        >
-          {isLogin ? "Sign up" : "Sign in"}
-        </Link>
-      </p>
+      <div className="my-7 flex items-center gap-3 text-[11px] uppercase tracking-wider text-muted">
+        <span className="h-px flex-1 bg-border" />
+        {isLogin ? "New here?" : "Have an account?"}
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      <Link
+        href={isLogin ? "/register" : "/login"}
+        className="flex h-11 w-full items-center justify-center rounded-lg border border-border bg-surface text-sm font-medium transition-colors hover:border-accent/50 hover:bg-surface-secondary"
+      >
+        {isLogin ? "Create a free account" : "Sign in instead"}
+      </Link>
     </div>
   );
 }
 
-function LogoMark() {
+const LEVELS = [
+  { label: "Too short", bar: "bg-danger", text: "text-danger" },
+  { label: "Weak", bar: "bg-danger", text: "text-danger" },
+  { label: "Fair", bar: "bg-warning", text: "text-warning" },
+  { label: "Good", bar: "bg-success", text: "text-success" },
+  { label: "Strong", bar: "bg-success", text: "text-success" },
+];
+
+/** Rough strength score 0–4 from length and character variety. */
+function scorePassword(pw: string): number {
+  if (pw.length < 8) return 0;
+  const variety = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
+  let score = 1;
+  if (pw.length >= 12) score++;
+  if (variety >= 3) score++;
+  if (pw.length >= 16 || (pw.length >= 12 && variety === 4)) score++;
+  return Math.min(score, 4);
+}
+
+function PasswordStrength({ password }: { password: string }) {
+  const score = scorePassword(password);
+  const level = LEVELS[score];
   return (
-    <span className="relative grid size-12 place-items-center rounded-xl border border-border bg-background shadow-[inset_0_1px_0_0_rgb(255_255_255/0.06)]">
-      <svg viewBox="0 0 16 16" className="size-5" fill="none" aria-hidden>
-        <path d="M2.5 4.5h7M2.5 8h11M2.5 11.5h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-      <span className="absolute -right-1 -top-1 size-3 rounded-full bg-accent ring-[3px] ring-surface" />
-      <span className="sr-only">WebhookBox</span>
-    </span>
+    <div className="mt-2 flex items-center gap-3" aria-live="polite">
+      <div className="grid flex-1 grid-cols-4 gap-1">
+        {[1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={`h-1 rounded-full transition-colors ${i <= Math.max(score, 1) ? level.bar : "bg-surface-tertiary"}`}
+          />
+        ))}
+      </div>
+      <span className={`w-16 text-right text-xs ${level.text}`}>{level.label}</span>
+    </div>
   );
 }
